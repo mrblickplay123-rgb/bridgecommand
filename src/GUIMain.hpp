@@ -429,6 +429,11 @@ private:
     bool nfuPortDown;
     bool nfuStbdDown;
 
+    int lastPump1State;
+    int lastPump2State;
+    irr::core::stringw lastDataDisplayText;
+    irr::core::stringw lastRadarDisplayText;
+
     void updateVisibility();
     void hideInSecondary();
     void draw2dRadar();

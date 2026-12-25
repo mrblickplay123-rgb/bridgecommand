@@ -36,12 +36,21 @@
 //using namespace irr;
 
 GUIMain::GUIMain()
+    : lastPump1State(-1),
+      lastPump2State(-1),
+      lastDataDisplayText(),
+      lastRadarDisplayText()
 {
 
 }
 
 void GUIMain::load(irr::IrrlichtDevice* device, Lang* language, std::vector<std::string>* logMessages, SimulationModel* model, bool singleEngine, bool azimuthDrive, bool controlsHidden, bool hasDepthSounder, irr::f32 maxSounderDepth, bool hasGPS, bool showTideHeight, bool hasBowThruster, bool hasSternThruster, bool hasRateOfTurnIndicator, bool showCollided, bool vr3dMode)
     {
+        lastPump1State = -1;
+        lastPump2State = -1;
+        lastDataDisplayText = L"";
+        lastRadarDisplayText = L"";
+
         this->device = device;
         this->model = model;
         this->hasDepthSounder = hasDepthSounder;
@@ -1260,8 +1269,6 @@ guiTideHeight = guiData->tideHeight;
         setARPAList(guiData->arpaListSelection);
 
         //Update rudder pump indicators (only when state changes)
-        static int lastPump1State = -1;
-        static int lastPump2State = -1;
         const int p1 = guiData->pump1On ? 1 : 0;
         const int p2 = guiData->pump2On ? 1 : 0;
         if (p1 != lastPump1State) {
@@ -1395,7 +1402,6 @@ guiTideHeight = guiData->tideHeight;
             displayText.append(language->translate("paused"));
             displayText.append(L"\n");
         }
-        static irr::core::stringw lastDataDisplayText;
         if (displayText != lastDataDisplayText) {
             dataDisplay->setText(displayText.c_str());
             lastDataDisplayText = displayText;
@@ -1449,7 +1455,6 @@ guiTideHeight = guiData->tideHeight;
             displayText.append(f32To2dp(displayCursorBearing).c_str());
             displayText.append(language->translate("deg"));
         }
-        static irr::core::stringw lastRadarDisplayText;
         if (displayText != lastRadarDisplayText) {
             radarText ->setText(displayText.c_str());
             radarText2->setText(displayText.c_str());
