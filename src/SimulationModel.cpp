@@ -70,6 +70,8 @@ SimulationModel::SimulationModel(irr::IrrlichtDevice* dev,
 
         //Set loop number to zero
         loopNumber = 0;
+        hasFormattedTime = false;
+        lastFormattedTime = 0;
 
         worldName = scenarioData.worldName;
         irr::f32 startTime = scenarioData.startTime;
@@ -2017,8 +2019,9 @@ SimulationModel::~SimulationModel()
         //get radar ARPA data to show
         irr::u32 numberOfARPATracks = radarCalculation.getARPATracksSize();
         guiData->arpaContactStates.clear();
+        guiData->arpaContactStates.reserve(numberOfARPATracks);
         for(unsigned int i = 0; i<numberOfARPATracks; i++) {
-			guiData->arpaContactStates.push_back(radarCalculation.getARPAContactFromTrackIndex(i).estimate);
+			guiData->arpaContactStates.push_back(radarCalculation.getARPAEstimateFromTrackIndex(i));
         }
         guiData->arpaListSelection = radarCalculation.getArpaListSelection();
 
@@ -2062,7 +2065,12 @@ SimulationModel::~SimulationModel()
         guiData->guiRadarEBLRangeNm = radarCalculation.getEBLRangeNm();
         guiData->guiRadarCursorBrg = radarCalculation.getCursorBrg();
         guiData->guiRadarCursorRangeNm = radarCalculation.getCursorRangeNm();
-        guiData->currentTime = Utilities::timestampToString(absoluteTime);
+        if (!hasFormattedTime || absoluteTime != lastFormattedTime) {
+            lastFormattedTimeString = Utilities::timestampToString(absoluteTime);
+            lastFormattedTime = absoluteTime;
+            hasFormattedTime = true;
+        }
+        guiData->currentTime = lastFormattedTimeString;
         guiData->paused = paused;
         guiData->collided = collided;
         guiData->headUp = radarCalculation.getHeadUp();

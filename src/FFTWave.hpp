@@ -134,6 +134,7 @@ class cOcean {
 	complex *h_tilde,			// for fast fourier transform
 		*h_tilde_slopex, *h_tilde_slopez,
 		*h_tilde_dx, *h_tilde_dz;
+	float *dispersionTable;
 	cFFT *fft;				// fast fourier transform
 
 	//unsigned int *indices;			// indicies for vertex buffer object

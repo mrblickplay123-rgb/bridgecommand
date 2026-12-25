@@ -1259,16 +1259,18 @@ guiTideHeight = guiData->tideHeight;
         arpaContactStates = guiData->arpaContactStates;
         setARPAList(guiData->arpaListSelection);
 
-        //Update rudder pump indicators
-        if (guiData->pump1On == true) {
-            pump1On->setBackgroundColor(irr::video::SColor(255,0,128,0));
-        } else {
-            pump1On->setBackgroundColor(irr::video::SColor(255,128,0,0));
+        //Update rudder pump indicators (only when state changes)
+        static int lastPump1State = -1;
+        static int lastPump2State = -1;
+        const int p1 = guiData->pump1On ? 1 : 0;
+        const int p2 = guiData->pump2On ? 1 : 0;
+        if (p1 != lastPump1State) {
+            pump1On->setBackgroundColor(guiData->pump1On ? irr::video::SColor(255,0,128,0) : irr::video::SColor(255,128,0,0));
+            lastPump1State = p1;
         }
-        if (guiData->pump2On == true) {
-            pump2On->setBackgroundColor(irr::video::SColor(255,0,128,0));
-        } else {
-            pump2On->setBackgroundColor(irr::video::SColor(255,128,0,0));
+        if (p2 != lastPump2State) {
+            pump2On->setBackgroundColor(guiData->pump2On ? irr::video::SColor(255,0,128,0) : irr::video::SColor(255,128,0,0));
+            lastPump2State = p2;
         }
     }
 
@@ -1393,7 +1395,11 @@ guiTideHeight = guiData->tideHeight;
             displayText.append(language->translate("paused"));
             displayText.append(L"\n");
         }
-        dataDisplay->setText(displayText.c_str());
+        static irr::core::stringw lastDataDisplayText;
+        if (displayText != lastDataDisplayText) {
+            dataDisplay->setText(displayText.c_str());
+            lastDataDisplayText = displayText;
+        }
 
         //add radar text (reuse the displayText)
         irr::f32 displayEBLBearing = guiRadarEBLBrg;
@@ -1443,8 +1449,12 @@ guiTideHeight = guiData->tideHeight;
             displayText.append(f32To2dp(displayCursorBearing).c_str());
             displayText.append(language->translate("deg"));
         }
-        radarText ->setText(displayText.c_str());
-        radarText2->setText(displayText.c_str());
+        static irr::core::stringw lastRadarDisplayText;
+        if (displayText != lastRadarDisplayText) {
+            radarText ->setText(displayText.c_str());
+            radarText2->setText(displayText.c_str());
+            lastRadarDisplayText = displayText;
+        }
 
         //Use guiCPAs and guiTCPAs to display ARPA data
         //Todo: Store current position and reset here
@@ -1656,8 +1666,8 @@ guiTideHeight = guiData->tideHeight;
             }
         }
 
-        // Update lines display
-        if (model && model->getLines()) {
+        // Update lines display only when lines controls window is visible
+        if (linesControlsWindow && linesControlsWindow->isVisible() && model && model->getLines()) {
             std::vector<std::string> linesNames = model->getLines()->getLineNames();
 
             // remove excess lines if required
@@ -1776,28 +1786,46 @@ guiTideHeight = guiData->tideHeight;
         }
 
         //Draw compass rose around radar (?Rotate with radar in head up and course up?)
-        for (irr::u32 ticAngle = 0; ticAngle < 360; ticAngle += 5) {
-
-            irr::f32 displayTicAngle = ticAngle;
-            if (radarHeadUp) {
-                displayTicAngle -= guiHeading;
+        static bool compassTrigInit = false;
+        static irr::f32 compassSin[72];
+        static irr::f32 compassCos[72];
+        if (!compassTrigInit) {
+            for (irr::u32 k = 0; k < 72; ++k) {
+                irr::f32 rad = irr::core::DEGTORAD * static_cast<irr::f32>(k * 5);
+                compassSin[k] = std::sin(rad);
+                compassCos[k] = std::cos(rad);
             }
+            compassTrigInit = true;
+        }
 
-            irr::f32 scaling = 0.98;
+        const irr::f32 headingRad = radarHeadUp ? (irr::core::DEGTORAD * guiHeading) : 0.0f;
+        const irr::f32 sinH = radarHeadUp ? std::sin(headingRad) : 0.0f;
+        const irr::f32 cosH = radarHeadUp ? std::cos(headingRad) : 1.0f;
+        const irr::video::SColor ticColour = brill(irr::video::SColor(255, 128, 128, 128), brilliance);
+
+        for (irr::u32 k = 0; k < 72; ++k) {
+            const irr::u32 ticAngle = k * 5;
+
+            irr::f32 scaling = 0.98f;
             bool showValue = false;
             if(ticAngle % 20 == 0 ) {
-                scaling = 0.90;
+                scaling = 0.90f;
                 showValue = true;
             } else if (ticAngle % 10 == 0) {
-                scaling = 0.94;
+                scaling = 0.94f;
             }
 
-            irr::s32 deltaXTic = radius*sin(irr::core::DEGTORAD*displayTicAngle);
-            irr::s32 deltaYTic = -1*radius*cos(irr::core::DEGTORAD*displayTicAngle);
+            // sin(a - h) = sin(a)*cos(h) - cos(a)*sin(h)
+            // cos(a - h) = cos(a)*cos(h) + sin(a)*sin(h)
+            const irr::f32 s = radarHeadUp ? (compassSin[k] * cosH - compassCos[k] * sinH) : compassSin[k];
+            const irr::f32 c = radarHeadUp ? (compassCos[k] * cosH + compassSin[k] * sinH) : compassCos[k];
+
+            irr::s32 deltaXTic = static_cast<irr::s32>(radius * s);
+            irr::s32 deltaYTic = static_cast<irr::s32>(-radius * c);
             irr::core::position2d<irr::s32> ticInner (centreX + scaling*deltaXTic,centreY + scaling*deltaYTic);
             irr::core::position2d<irr::s32> ticOuter (centreX + deltaXTic,centreY + deltaYTic);
 
-            device->getVideoDriver()->draw2DLine(ticInner,ticOuter,brill(irr::video::SColor(255, 128, 128, 128), brilliance));
+            device->getVideoDriver()->draw2DLine(ticInner,ticOuter,ticColour);
 
             //Show the angle if needed
             if (showValue) {

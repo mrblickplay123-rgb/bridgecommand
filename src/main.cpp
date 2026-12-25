@@ -390,6 +390,7 @@ JoystickSetup getJoystickSetup(std::string iniFilename, bool isAzimuthDrive) {
 }
 
 #ifdef _WIN32
+static bool g_recreatingWindow = false;
 static LRESULT CALLBACK CustomWndProc(HWND hWnd, UINT message,
 	WPARAM wParam, LPARAM lParam)
 {
@@ -402,7 +403,9 @@ static LRESULT CALLBACK CustomWndProc(HWND hWnd, UINT message,
 	}
 	break;
 	case WM_DESTROY:
-		PostQuitMessage(0);
+		if (!g_recreatingWindow) {
+			PostQuitMessage(0);
+		}
 		return 0;
 
 	}
@@ -919,8 +922,14 @@ int main(int argc, char ** argv)
 
             #ifdef _WIN32
             if (hWnd) {
+                g_recreatingWindow = true;
                 DestroyWindow(hWnd);
+                g_recreatingWindow = false;
                 hWnd = NULL;
+            }
+            {
+                MSG msg;
+                while (PeekMessage(&msg, NULL, WM_QUIT, WM_QUIT, PM_REMOVE)) {}
             }
             deviceParameters.WindowId = 0;
             if (fakeFullScreen) {

@@ -163,6 +163,7 @@ class RadarCalculation
         irr::u32 getARPATracksSize() const;
         int getARPAContactIDFromTrackIndex(irr::u32 trackIndex) const;
         ARPAContact getARPAContactFromTrackIndex(irr::u32 trackIndex) const;
+        const ARPAEstimatedState& getARPAEstimateFromTrackIndex(irr::u32 trackIndex) const;
         void addManualPoint(bool newContact, irr::core::vector3d<int64_t> offsetPosition, const OwnShip& ownShip, uint64_t absoluteTime);
         void clearManualPoints();
         void trackTargetFromCursor();

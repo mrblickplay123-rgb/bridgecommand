@@ -355,17 +355,50 @@ void MovingWaterSceneNode::OnAnimate(irr::u32 timeMs)
 			scene::IMeshBuffer* mb = mesh->getMeshBuffer(b);
 			if (!mb) continue;
 			const irr::u32 vtxCnt = mb->getVertexCount();
+			const video::E_VERTEX_TYPE vType = mb->getVertexType();
 
-			for (irr::u32 i=0; i<vtxCnt; ++i) {
-				mb->getPosition(i).X = -1*vertices[i].x; //Swap sign to maintain correct rotation order of vertices: TODO: Look at basic definition of X and Z coordinate system between water and FFTWave
-				mb->getPosition(i).Y = vertices[i].y;
-				mb->getPosition(i).Z = vertices[i].z;
+			if (vType == video::EVT_STANDARD) {
+				video::S3DVertex* vtx = static_cast<video::S3DVertex*>(mb->getVertices());
+				for (irr::u32 i=0; i<vtxCnt; ++i) {
+					vtx[i].Pos.X = -vertices[i].x;
+					vtx[i].Pos.Y = vertices[i].y;
+					vtx[i].Pos.Z = vertices[i].z;
+					vtx[i].Normal.X = -vertices[i].nx;
+					vtx[i].Normal.Y = vertices[i].ny;
+					vtx[i].Normal.Z = vertices[i].nz;
+				}
+			} else if (vType == video::EVT_2TCOORDS) {
+				video::S3DVertex2TCoords* vtx = static_cast<video::S3DVertex2TCoords*>(mb->getVertices());
+				for (irr::u32 i=0; i<vtxCnt; ++i) {
+					vtx[i].Pos.X = -vertices[i].x;
+					vtx[i].Pos.Y = vertices[i].y;
+					vtx[i].Pos.Z = vertices[i].z;
+					vtx[i].Normal.X = -vertices[i].nx;
+					vtx[i].Normal.Y = vertices[i].ny;
+					vtx[i].Normal.Z = vertices[i].nz;
+				}
+			} else if (vType == video::EVT_TANGENTS) {
+				video::S3DVertexTangents* vtx = static_cast<video::S3DVertexTangents*>(mb->getVertices());
+				for (irr::u32 i=0; i<vtxCnt; ++i) {
+					vtx[i].Pos.X = -vertices[i].x;
+					vtx[i].Pos.Y = vertices[i].y;
+					vtx[i].Pos.Z = vertices[i].z;
+					vtx[i].Normal.X = -vertices[i].nx;
+					vtx[i].Normal.Y = vertices[i].ny;
+					vtx[i].Normal.Z = vertices[i].nz;
+				}
+			} else {
+				for (irr::u32 i=0; i<vtxCnt; ++i) {
+					mb->getPosition(i).X = -1*vertices[i].x; //Swap sign to maintain correct rotation order of vertices: TODO: Look at basic definition of X and Z coordinate system between water and FFTWave
+					mb->getPosition(i).Y = vertices[i].y;
+					mb->getPosition(i).Z = vertices[i].z;
 
-				//Use precomputed FFT normals directly instead of expensive per-frame CPU recalculateNormals
-				mb->getNormal(i).X = -1*vertices[i].nx;
-				mb->getNormal(i).Y = vertices[i].ny;
-				mb->getNormal(i).Z = vertices[i].nz;
-            }
+					//Use precomputed FFT normals directly instead of expensive per-frame CPU recalculateNormals
+					mb->getNormal(i).X = -1*vertices[i].nx;
+					mb->getNormal(i).Y = vertices[i].ny;
+					mb->getNormal(i).Z = vertices[i].nz;
+				}
+			}
         }// end for all mesh buffers
 		mesh->setDirty(scene::EBT_VERTEX);
 	}

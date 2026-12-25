@@ -432,6 +432,9 @@ private:
     irr::f32 scenarioTime; //Simulation internal time, starting at zero at 0000h on start day of simulation
     uint64_t scenarioOffsetTime; //Simulation day's start time from unix epoch (1 Jan 1970)
     uint64_t absoluteTime; //Unix timestamp for current time, including start day. Calculated from scenarioTime and scenarioOffsetTime
+    bool hasFormattedTime;
+    uint64_t lastFormattedTime;
+    std::string lastFormattedTimeString;
 
     //utility function to check for collision
     bool checkOwnShipCollision();

@@ -709,6 +709,16 @@ ARPAContact RadarCalculation::getARPAContactFromTrackIndex(irr::u32 trackIndex) 
     }
 }
 
+const ARPAEstimatedState& RadarCalculation::getARPAEstimateFromTrackIndex(irr::u32 trackIndex) const
+{
+    static const ARPAEstimatedState emptyEstimate;
+    int contactID = getARPAContactIDFromTrackIndex(trackIndex);
+    if (contactID >= 0 && static_cast<size_t>(contactID) < arpaContacts.size()) {
+        return arpaContacts[contactID].estimate;
+    }
+    return emptyEstimate;
+}
+
 void RadarCalculation::changeRadarColourChoice() 
 {
     currentRadarColourChoice++;
@@ -802,6 +812,7 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
 
     //Load radar data for other contacts
     std::vector<RadarData> radarData;
+    radarData.reserve(otherShips.getNumber() + buoys.getNumber());
     //For other ships
     for (std::vector<RadarData>::size_type contactID=1; contactID<=otherShips.getNumber(); contactID++) {
         radarData.push_back(otherShips.getRadarData(contactID,position));
@@ -821,10 +832,27 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
     // 30 here is max number of scans per loop
     uint64_t maxTimeForSARTDetected = std::max(3, int(2 * deltaTime * 360 / (30 * scanAngleStep)));
 
+    // Precompute loop-invariant gain and filter parameters
+    const irr::f32 rainFilter = std::pow(radarRainClutterReduction / 100.0f, 0.1f);
+    const irr::f32 oneMinusRainFilter = 1.0f - rainFilter;
+    const irr::f32 maxSTCdistance = 8.0f * M_IN_NM * radarSeaClutterReduction / 100.0f;
+    const irr::f32 radarBaseGain = 500000.0f * (8.0f * std::pow(radarGain / 100.0f, 4));
+    const irr::f32 invTwoEarthRad = 1.0f / (2.0f * EARTH_RAD_M * EARTH_RAD_CORRECTION);
+
     for(irr::u32 i = 0; i<scansPerLoop;i++) { //Start of repeatable scan section
 
         // the actual angle we want to work with has to be determined here
         currentScanAngle = ((irr::f32) currentScanLine / (irr::f32) angularResolution) * 360.0f;
+
+        // Precompute angle trig outside the rangeResolution loop
+        const irr::f32 minCellAngle = Angles::normaliseAngle(currentScanAngle - scanAngleStep/2.0f);
+        const irr::f32 maxCellAngle = Angles::normaliseAngle(currentScanAngle + scanAngleStep/2.0f);
+        const irr::f32 sinScanAngle = std::sin(currentScanAngle * irr::core::DEGTORAD);
+        const irr::f32 cosScanAngle = std::cos(currentScanAngle * irr::core::DEGTORAD);
+        const irr::f32 sinMinAngle = std::sin(minCellAngle * irr::core::DEGTORAD);
+        const irr::f32 cosMinAngle = std::cos(minCellAngle * irr::core::DEGTORAD);
+        const irr::f32 sinMaxAngle = std::sin(maxCellAngle * irr::core::DEGTORAD);
+        const irr::f32 cosMaxAngle = std::cos(maxCellAngle * irr::core::DEGTORAD);
 
         irr::f32 scanSlope = -0.5; //Slope at start of scan (in metres/metre) - Make slightly negative so vessel contacts close in get detected
         
@@ -839,29 +867,27 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
 
             //Get location of area being scanned
             irr::f32 localRange = cellLength*currentStep;
-            irr::f32 relX = localRange*sin(currentScanAngle*irr::core::DEGTORAD); //Distance from ship
-            irr::f32 relZ = localRange*cos(currentScanAngle*irr::core::DEGTORAD);
+            irr::f32 relX = localRange*sinScanAngle; //Distance from ship
+            irr::f32 relZ = localRange*cosScanAngle;
             irr::f32 localX = position.X + relX;
             irr::f32 localZ = position.Z + relZ;
 
             //get extents
-            irr::f32 minCellAngle = Angles::normaliseAngle(currentScanAngle - scanAngleStep/2.0);
-            irr::f32 maxCellAngle = Angles::normaliseAngle(currentScanAngle + scanAngleStep/2.0);
-            irr::f32 minCellRange = localRange - cellLength/2.0;
-            irr::f32 maxCellRange = localRange + cellLength/2.0;
+            irr::f32 minCellRange = localRange - cellLength/2.0f;
+            irr::f32 maxCellRange = localRange + cellLength/2.0f;
 
             // Get extreme points
-            irr::f32 relXCorner1 = minCellRange*sin(minCellAngle*irr::core::DEGTORAD);
-            irr::f32 relXCorner2 = minCellRange*sin(maxCellAngle*irr::core::DEGTORAD);
-            irr::f32 relXCorner3 = maxCellRange*sin(minCellAngle*irr::core::DEGTORAD);
-            irr::f32 relXCorner4 = maxCellRange*sin(maxCellAngle*irr::core::DEGTORAD);
-            irr::f32 relZCorner1 = minCellRange*cos(minCellAngle*irr::core::DEGTORAD);
-            irr::f32 relZCorner2 = minCellRange*cos(maxCellAngle*irr::core::DEGTORAD);
-            irr::f32 relZCorner3 = maxCellRange*cos(minCellAngle*irr::core::DEGTORAD);
-            irr::f32 relZCorner4 = maxCellRange*cos(maxCellAngle*irr::core::DEGTORAD);
+            irr::f32 relXCorner1 = minCellRange*sinMinAngle;
+            irr::f32 relXCorner2 = minCellRange*sinMaxAngle;
+            irr::f32 relXCorner3 = maxCellRange*sinMinAngle;
+            irr::f32 relXCorner4 = maxCellRange*sinMaxAngle;
+            irr::f32 relZCorner1 = minCellRange*cosMinAngle;
+            irr::f32 relZCorner2 = minCellRange*cosMaxAngle;
+            irr::f32 relZCorner3 = maxCellRange*cosMinAngle;
+            irr::f32 relZCorner4 = maxCellRange*cosMaxAngle;
 
             //get adjustment of height for earth's curvature
-            irr::f32 dropWithCurvature = std::pow(localRange,2)/(2*EARTH_RAD_M*EARTH_RAD_CORRECTION);
+            irr::f32 dropWithCurvature = (localRange * localRange) * invTwoEarthRad;
 
             //Calculate noise
             irr::f32 localNoise = radarNoise(radarNoiseLevel,radarSeaClutter,radarRainClutter,weather,localRange,currentScanAngle,0,scanSlope,rain); //FIXME: Needs wind direction
@@ -1092,7 +1118,8 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
             if (heightAboveLine>0 && terrainHeightAboveSea>0) {
                 irr::f32 radarLocalGradient = heightAboveLine/cellLength;
                 scanSlope = localSlope; //Highest so far on scan
-                scanArray[currentScanLine][currentStep] += radarFactorLand*std::atan(radarLocalGradient)*(2/PI)/std::pow(localRange/M_IN_NM,3); //make a reflection off a plane wall at 1nm have a magnitude of 1*radarFactorLand
+                irr::f32 rangeNm = localRange / M_IN_NM;
+                scanArray[currentScanLine][currentStep] += radarFactorLand*std::atan(radarLocalGradient)*(2/PI)/(rangeNm*rangeNm*rangeNm); //make a reflection off a plane wall at 1nm have a magnitude of 1*radarFactorLand
             }
 
             //Add radar noise
@@ -1102,11 +1129,10 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
 
             //Calculate from parameters
             //localRange is range in metres
-            irr::f32 rainFilter = pow(radarRainClutterReduction/100.0,0.1);
-            irr::f32 maxSTCdistance = 8*M_IN_NM*radarSeaClutterReduction/100.0; //This sets the distance at which the swept gain control becomes 1, and is 8Nm at full reduction
             irr::f32 radarSTCGain;
             if(maxSTCdistance>0) {
-                radarSTCGain = pow(localRange/maxSTCdistance,3);
+                irr::f32 ratio = localRange / maxSTCdistance;
+                radarSTCGain = ratio * ratio * ratio;
                 if (radarSTCGain > 1) {radarSTCGain=1;} //Gain should never be increased (above 1.0)
             } else {
                 radarSTCGain = 1;
@@ -1116,8 +1142,8 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
             irr::f32 intensityGradient = scanArray[currentScanLine][currentStep] - scanArray[currentScanLine][currentStep-1];
             if (intensityGradient<0) {intensityGradient=0;}
 
-            irr::f32 filteredSignal = intensityGradient*rainFilter + scanArray[currentScanLine][currentStep]*(1-rainFilter);
-            irr::f32 radarLocalGain = 500000*(8*pow(radarGain/100.0,4)) * radarSTCGain ;
+            irr::f32 filteredSignal = intensityGradient*rainFilter + scanArray[currentScanLine][currentStep]*oneMinusRainFilter;
+            irr::f32 radarLocalGain = radarBaseGain * radarSTCGain;
 
             //take log (natural) of signal
             irr::f32 logSignal = log(filteredSignal*radarLocalGain);
@@ -1490,8 +1516,10 @@ void RadarCalculation::addManualPoint(bool newContact, irr::core::vector3d<int64
         // Update existing selected manual Contact:
 
         // Find if a manual contact is selected
-        if (getARPAContactFromTrackIndex(arpaListSelection).contactType == CONTACT_MANUAL) {
-            existingArpaContact = getARPAContactIDFromTrackIndex(arpaListSelection); 
+        int selectedID = getARPAContactIDFromTrackIndex(arpaListSelection);
+        if (selectedID >= 0 && static_cast<size_t>(selectedID) < arpaContacts.size() &&
+            arpaContacts[selectedID].contactType == CONTACT_MANUAL) {
+            existingArpaContact = selectedID;
         }
         if (existingArpaContact < 0) {
             // No contact found, don't do anything
@@ -1528,8 +1556,10 @@ void RadarCalculation::addManualPoint(bool newContact, irr::core::vector3d<int64
 void RadarCalculation::clearManualPoints()
 {
     int existingArpaContact=-1;
-    if (getARPAContactFromTrackIndex(arpaListSelection).contactType == CONTACT_MANUAL) {
-        existingArpaContact = getARPAContactIDFromTrackIndex(arpaListSelection); 
+    int selectedID = getARPAContactIDFromTrackIndex(arpaListSelection);
+    if (selectedID >= 0 && static_cast<size_t>(selectedID) < arpaContacts.size() &&
+        arpaContacts[selectedID].contactType == CONTACT_MANUAL) {
+        existingArpaContact = selectedID;
     }
 
     if (existingArpaContact >= 0) {
@@ -1856,25 +1886,33 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
     irr::f32 centrePixel = (bitmapWidth-1.0)/2.0; //The centre of the bitmap. Normally this will be a fractional number (##.5)
 
     //precalculate cell max/min range for speed outside nested loop
-	std::vector<irr::f32> cellMinRange;
-	std::vector<irr::f32> cellMaxRange;
-	//irr::f32 cellMinRange [rangeResolution];
-    //irr::f32 cellMaxRange [rangeResolution];
-	cellMinRange.push_back(0);
-	cellMaxRange.push_back(0);
-    for (irr::u32 currentStep = 1; currentStep<rangeResolution; currentStep++) { //Note that we start with the element at 1, so we've already pushed in a dummy entry at 0
-        cellMinRange.push_back((currentStep-0.5)*(bitmapWidth*0.5/(float)rangeResolution));//Range in pixels from centre
-        cellMaxRange.push_back((currentStep+0.5)*(bitmapWidth*0.5/(float)rangeResolution));
+	static std::vector<irr::f32> cellMinRange;
+	static std::vector<irr::f32> cellMaxRange;
+	if (cellMinRange.size() != rangeResolution) {
+	    cellMinRange.resize(rangeResolution);
+	    cellMaxRange.resize(rangeResolution);
+	    cellMinRange[0] = 0;
+	    cellMaxRange[0] = 0;
+	}
+    const irr::f32 halfWidthOverRange = (bitmapWidth * 0.5f) / static_cast<irr::f32>(rangeResolution);
+    for (irr::u32 currentStep = 1; currentStep < rangeResolution; currentStep++) {
+        cellMinRange[currentStep] = (currentStep - 0.5f) * halfWidthOverRange; //Range in pixels from centre
+        cellMaxRange[currentStep] = (currentStep + 0.5f) * halfWidthOverRange;
     }
+
+    const irr::video::SColor fgColour = getRadarForegroundColour();
+    const irr::video::SColor bgColour = getRadarBackgroundColour();
+    const irr::f32 invAngularRes = 360.0f / static_cast<irr::f32>(angularResolution);
+    const irr::f32 halfScanStep = scanAngleStep / 2.0f;
 
     irr::f32 scanAngle;
 
     for (int scanLine = 0; scanLine < angularResolution; scanLine++) {
 
-        scanAngle = ((irr::f32) scanLine / (irr::f32) angularResolution) * 360.0f;
+        scanAngle = static_cast<irr::f32>(scanLine) * invAngularRes;
 
-        irr::f32 cellMinAngle = scanAngle - scanAngleStep / 2.0;
-        irr::f32 cellMaxAngle = scanAngle + scanAngleStep / 2.0;
+        irr::f32 cellMinAngle = scanAngle - halfScanStep;
+        irr::f32 cellMaxAngle = scanAngle + halfScanStep;
 
         for (irr::u32 currentStep = 1; currentStep<rangeResolution; currentStep++) {
 
@@ -1889,7 +1927,7 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
                     if (pixelColour<0)   {pixelColour =   0;}
 
                     //Interpolate colour between foreground and background
-                    irr::video::SColor thisColour = getRadarForegroundColour().getInterpolated(getRadarBackgroundColour(), pixelColour);
+                    irr::video::SColor thisColour = fgColour.getInterpolated(bgColour, pixelColour);
                     drawSector(radarImage,
                             centrePixel,
                             centrePixel,
@@ -2075,24 +2113,47 @@ void RadarCalculation::drawSector(irr::video::IImage * radarImage,irr::f32 centr
     //draw the points
     const irr::s32 imgWidth = static_cast<irr::s32>(radarImage->getDimension().Width);
     const irr::s32 imgHeight = static_cast<irr::s32>(radarImage->getDimension().Height);
-    for (int i = minX;i<=maxX;i++) {
-        irr::f32 localX = i - centreX; //position referred to centre
-        irr::f32 localXSq = localX*localX;
 
-        for (int j = minY;j<=maxY;j++) {
+    const irr::s32 clampedMinX = std::max(0, minX);
+    const irr::s32 clampedMaxX = std::min(imgWidth - 1, maxX);
+    const irr::s32 clampedMinY = std::max(0, minY);
+    const irr::s32 clampedMaxY = std::min(imgHeight - 1, maxY);
 
-            irr::f32 localY = j - centreY; //position referred to centre
+    const irr::core::vector2df startVec(sinStartAngle, cosStartAngle);
+    const irr::core::vector2df endVec(sinEndAngle, cosEndAngle);
 
-            irr::f32 localRadiusSqr = localXSq + localY*localY; //check radius of points
-            //irr::f32 localAngle = irr::core::RADTODEG*std::atan2(localX,-1*localY); //check angle of point
-            //irr::f32 localAngle = irr::core::RADTODEG*fast_atan2f(localX,-1*localY);
-
-            //if the point is within the limits, plot it
-            if (localRadiusSqr >= innerRadiusSqr && localRadiusSqr <= outerRadiusSqr) {
-                //if (Angles::isAngleBetween(localAngle,startAngle,endAngle)) {
-                if (Angles::isAngleBetween(irr::core::vector2df(localX,-1*localY),irr::core::vector2df(sinStartAngle,cosStartAngle),irr::core::vector2df(sinEndAngle,cosEndAngle))) {
-                    //Plot i,j
-                    if (i >= 0 && j >= 0 && i < imgWidth && j < imgHeight) {radarImage->setPixel(i,j,colour);}
+    if (radarImage->getColorFormat() == irr::video::ECF_A8R8G8B8) {
+        irr::u32* data = static_cast<irr::u32*>(radarImage->getData());
+        if (data) {
+            const irr::u32 pitchU32 = radarImage->getPitch() / 4;
+            const irr::u32 rawColour = colour.color;
+            for (irr::s32 j = clampedMinY; j <= clampedMaxY; j++) {
+                const irr::f32 localY = j - centreY;
+                const irr::f32 localYSq = localY * localY;
+                const irr::f32 negLocalY = -localY;
+                irr::u32* row = data + j * pitchU32;
+                for (irr::s32 i = clampedMinX; i <= clampedMaxX; i++) {
+                    const irr::f32 localX = i - centreX;
+                    const irr::f32 localRadiusSqr = localX * localX + localYSq;
+                    if (localRadiusSqr >= innerRadiusSqr && localRadiusSqr <= outerRadiusSqr) {
+                        if (Angles::isAngleBetween(irr::core::vector2df(localX, negLocalY), startVec, endVec)) {
+                            row[i] = rawColour;
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        for (irr::s32 i = clampedMinX; i <= clampedMaxX; i++) {
+            irr::f32 localX = i - centreX; //position referred to centre
+            irr::f32 localXSq = localX * localX;
+            for (irr::s32 j = clampedMinY; j <= clampedMaxY; j++) {
+                irr::f32 localY = j - centreY; //position referred to centre
+                irr::f32 localRadiusSqr = localXSq + localY * localY;
+                if (localRadiusSqr >= innerRadiusSqr && localRadiusSqr <= outerRadiusSqr) {
+                    if (Angles::isAngleBetween(irr::core::vector2df(localX, -localY), startVec, endVec)) {
+                        radarImage->setPixel(i, j, colour);
+                    }
                 }
             }
         }
@@ -2248,36 +2309,33 @@ irr::f32 RadarCalculation::radarNoise(irr::f32 radarNoiseLevel, irr::f32 radarSe
 
 bool RadarCalculation::isPointInEllipse(irr::f32 pointX, irr::f32 pointZ, irr::f32 centreX, irr::f32 centreZ, irr::f32 width, irr::f32 length, irr::f32 angle)
 {
-    
+    const irr::f32 dx = pointX - centreX;
+    const irr::f32 dz = pointZ - centreZ;
+
     // Quick first check
-    if ( fmax(abs(pointX - centreX), abs(pointZ - centreZ)) > fmax(width, length)) {
+    if (std::fmax(std::fabs(dx), std::fabs(dz)) > std::fmax(width, length)) {
         return false;
     }
-    
+
     // Detailed check
+    const irr::f32 halfWidth2 = (width * 0.5f) * (width * 0.5f);
+    const irr::f32 halfLength2 = (length * 0.5f) * (length * 0.5f);
+
+    if (halfLength2 == 0.0f || halfWidth2 == 0.0f) {
+        return false;
+    }
 
     // See https://stackoverflow.com/a/16824748/12829372
-    irr::f32 cosAngle = cos(-1.0 * angle * irr::core::DEGTORAD);
-    irr::f32 sinAngle = sin(-1.0 * angle * irr::core::DEGTORAD);
+    const irr::f32 rad = -angle * irr::core::DEGTORAD;
+    const irr::f32 cosAngle = std::cos(rad);
+    const irr::f32 sinAngle = std::sin(rad);
 
-    irr::f32 halfWidth2 = width/2 * width/2;
-    irr::f32 halfLength2 = length/2 * length/2;
-    
-    if (halfLength2 == 0 || halfWidth2 == 0) {
-        return false;
-    }
+    const irr::f32 termA = cosAngle * dx + sinAngle * dz;
+    const irr::f32 termB = sinAngle * dx - cosAngle * dz;
 
-    irr::f32 paramA = pow(cosAngle*(pointX-centreX)+sinAngle*(pointZ-centreZ),2);
-    irr::f32 paramB = pow(sinAngle*(pointX-centreX)-cosAngle*(pointZ-centreZ),2);
+    const irr::f32 ellipse = (termA * termA) / halfWidth2 + (termB * termB) / halfLength2;
 
-    irr::f32 ellipse=(paramA/halfWidth2)+(paramB/halfLength2);
-
-    if (ellipse <= 1) {
-        return true;
-    } else {
-        return false;
-    }
-
+    return (ellipse <= 1.0f);
 }
 
 irr::video::SColor RadarCalculation::getRadarForegroundColour() const

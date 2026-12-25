@@ -30,6 +30,7 @@ SOFTWARE.
 #include <iostream>
 #include <cstdint>
 
+#include <cmath>
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif // M_PI
@@ -60,17 +61,14 @@ complex::complex(float a, float b) : a(a), b(b) { }
 complex complex::conj() { return complex(this->a, -this->b); }
 
 complex complex::operator*(const complex& c) const {
-	complex::multiplications++;
 	return complex(this->a*c.a - this->b*c.b, this->a*c.b + this->b*c.a);
 }
 
 complex complex::operator+(const complex& c) const {
-	complex::additions++;
 	return complex(this->a + c.a, this->b + c.b);
 }
 
 complex complex::operator-(const complex& c) const {
-	complex::additions++;
 	return complex(this->a - c.a, this->b - c.b);
 }
 
@@ -256,15 +254,22 @@ complex cOcean::gaussianRandomVariable() {
 
 cOcean::cOcean(const int N, const float A, const vector2 w, const float length) :
 	g(9.81), N(N), Nplus1(N+1), A(A), w(w), length(length),
-	vertices(0), h_tilde(0), h_tilde_slopex(0), h_tilde_slopez(0), h_tilde_dx(0), h_tilde_dz(0), fft(0)
+	vertices(0), h_tilde(0), h_tilde_slopex(0), h_tilde_slopez(0), h_tilde_dx(0), h_tilde_dz(0), dispersionTable(0), fft(0)
 {
-	h_tilde        = new complex[N*N];
-	h_tilde_slopex = new complex[N*N];
-	h_tilde_slopez = new complex[N*N];
-	h_tilde_dx     = new complex[N*N];
-	h_tilde_dz     = new complex[N*N];
-	fft            = new cFFT(N);
-	vertices       = new vertex_ocean[Nplus1*Nplus1];
+	h_tilde         = new complex[N*N];
+	h_tilde_slopex  = new complex[N*N];
+	h_tilde_slopez  = new complex[N*N];
+	h_tilde_dx      = new complex[N*N];
+	h_tilde_dz      = new complex[N*N];
+	dispersionTable = new float[N*N];
+	fft             = new cFFT(N);
+	vertices        = new vertex_ocean[Nplus1*Nplus1];
+
+	for (int m_prime = 0; m_prime < N; m_prime++) {
+		for (int n_prime = 0; n_prime < N; n_prime++) {
+			dispersionTable[m_prime * N + n_prime] = dispersion(n_prime, m_prime);
+		}
+	}
 
 	int index;
 
@@ -304,6 +309,7 @@ cOcean::~cOcean() {
 	if (h_tilde_slopez)	delete [] h_tilde_slopez;
 	if (h_tilde_dx)		delete [] h_tilde_dx;
 	if (h_tilde_dz)		delete [] h_tilde_dz;
+	if (dispersionTable)	delete [] dispersionTable;
 	if (fft)		delete fft;
 	if (vertices)		delete [] vertices;
 }
@@ -382,7 +388,7 @@ complex cOcean::hTilde(float t, int n_prime, int m_prime) {
 	complex htilde0(vertices[index].a,  vertices[index].b);
 	complex htilde0mkconj(vertices[index]._a, vertices[index]._b);
 
-	float omegat = dispersion(n_prime, m_prime) * t;
+	float omegat = dispersionTable[m_prime * N + n_prime] * t;
 
 	float cos_ = cos(omegat);
 	float sin_ = sin(omegat);
@@ -529,10 +535,10 @@ void cOcean::evaluateWavesFFT(float t) {
 			vertices[index1].z = vertices[index1].oz + h_tilde_dz[index].a * lambda;
 			
 			//Checking - Bug workaround for NaNs on OSX
-			if (localisinf(vertices[index1].y) || localisnan(vertices[index1].y)) {
+			if (!std::isfinite(vertices[index1].y)) {
 				vertices[index1].y = 0;
 			}
-			if (localisinf(vertices[index1].x) || localisinf(vertices[index1].z) || localisnan(vertices[index1].x) || localisnan(vertices[index1].z)) {
+			if (!std::isfinite(vertices[index1].x) || !std::isfinite(vertices[index1].z)) {
 				vertices[index1].x = vertices[index1].ox ;
 				vertices[index1].z = vertices[index1].oz ;
 			}
@@ -557,10 +563,10 @@ void cOcean::evaluateWavesFFT(float t) {
 				vertices[index1 + N + Nplus1 * N].nz =  n.z;
 
 				//Checking - Bug workaround for NaNs on OSX
-				if (localisinf(vertices[index1 + N + Nplus1 * N].y) || localisnan(vertices[index1 + N + Nplus1 * N].y)) {
+				if (!std::isfinite(vertices[index1 + N + Nplus1 * N].y)) {
 					vertices[index1 + N + Nplus1 * N].y = 0;
 				}
-				if (localisinf(vertices[index1 + N + Nplus1 * N].x) || localisinf(vertices[index1 + N + Nplus1 * N].z) || localisnan(vertices[index1 + N + Nplus1 * N].x) || localisnan(vertices[index1 + N + Nplus1 * N].z)) {
+				if (!std::isfinite(vertices[index1 + N + Nplus1 * N].x) || !std::isfinite(vertices[index1 + N + Nplus1 * N].z)) {
 					vertices[index1 + N + Nplus1 * N].x = vertices[index1 + N + Nplus1 * N].ox ;
 					vertices[index1 + N + Nplus1 * N].z = vertices[index1 + N + Nplus1 * N].oz ;
 				}
@@ -579,10 +585,10 @@ void cOcean::evaluateWavesFFT(float t) {
 				vertices[index1 + N].nz =  n.z;
 				
 				//Checking - Bug workaround for NaNs on OSX
-				if (localisinf(vertices[index1 + N].y) || localisnan(vertices[index1 + N].y)) {
+				if (!std::isfinite(vertices[index1 + N].y)) {
 					vertices[index1 + N].y = 0;
 				}
-				if (localisinf(vertices[index1 + N].x) || localisinf(vertices[index1 + N].z) || localisnan(vertices[index1 + N].x) || localisnan(vertices[index1 + N].z)) {
+				if (!std::isfinite(vertices[index1 + N].x) || !std::isfinite(vertices[index1 + N].z)) {
 					vertices[index1 + N].x = vertices[index1 + N].ox ;
 					vertices[index1 + N].z = vertices[index1 + N].oz ;
 				}
@@ -599,10 +605,10 @@ void cOcean::evaluateWavesFFT(float t) {
 				vertices[index1 + Nplus1 * N].nz =  n.z;
 				
 				//Checking - Bug workaround for NaNs on OSX
-				if (localisinf(vertices[index1 + Nplus1 * N].y) || localisnan(vertices[index1 + Nplus1 * N].y)) {
+				if (!std::isfinite(vertices[index1 + Nplus1 * N].y)) {
 					vertices[index1 + Nplus1 * N].y = 0;
 				}
-				if (localisinf(vertices[index1 + Nplus1 * N].x) || localisinf(vertices[index1 + Nplus1 * N].z) || localisnan(vertices[index1 + Nplus1 * N].x) || localisnan(vertices[index1 + Nplus1 * N].z)) {
+				if (!std::isfinite(vertices[index1 + Nplus1 * N].x) || !std::isfinite(vertices[index1 + Nplus1 * N].z)) {
 					vertices[index1 + Nplus1 * N].x = vertices[index1 + Nplus1 * N].ox ;
 					vertices[index1 + Nplus1 * N].z = vertices[index1 + Nplus1 * N].oz ;
 				}

@@ -15,7 +15,7 @@
      51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA. */
 
 #include "NumberToImage.hpp"
-#include <vector>
+#include <array>
 
 //using namespace irr;
 
@@ -27,55 +27,81 @@ namespace NumberToImage
 
     irr::video::IImage* getImage(irr::u32 number, irr::f32 brilliance, irr::IrrlichtDevice* dev)
     {
+        if (!dev) {
+            return 0;
+        }
+        irr::video::IVideoDriver* driver = dev->getVideoDriver();
+        if (!driver) {
+            return 0;
+        }
+
+        // Cache digit images ('0'..'9') per video driver to avoid per-frame disk I/O and PNG decoding.
+        static irr::video::IVideoDriver* cachedDriver = 0;
+        static std::array<irr::video::IImage*, 10> cachedDigits = {{0,0,0,0,0,0,0,0,0,0}};
+        static std::array<bool, 10> digitAttempted = {{false,false,false,false,false,false,false,false,false,false}};
+
+        if (cachedDriver != driver) {
+            for (irr::u32 d = 0; d < 10; ++d) {
+                if (cachedDigits[d]) {
+                    cachedDigits[d]->drop();
+                    cachedDigits[d] = 0;
+                }
+                digitAttempted[d] = false;
+            }
+            cachedDriver = driver;
+        }
 
         irr::core::stringc numberString = irr::core::stringc(number);
         const irr::u32 length = numberString.size();
-        //irr::u32 imageWidth = length * CHAR_WIDTH;
-        //irr::u32 imageHeight = CHAR_HEIGHT;
 
-        if (length > 0) {
-
-			std::vector<irr::video::IImage*> numberImages;
-			numberImages.resize(length);
-            //video::IImage* numberImages[length];
+        if (length > 0 && length <= 16) {
+            irr::video::IImage* numberImages[16];
             irr::u32 overallWidth = 0;
             irr::u32 maxHeight = 0;
-            //video::IImage* numberImage = dev->getVideoDriver()->createImage(video::ECF_R8G8B8, irr::core::dimension2d<irr::u32>(imageWidth, imageHeight));
 
-            for (irr::u32 character = 0; character<length; character++) {
-                //Load character image from file (charName.png)
+            for (irr::u32 character = 0; character < length; character++) {
                 char thisChar = numberString.c_str()[character];
+                irr::video::IImage* digitImg = 0;
 
-                irr::io::path imagePath = "media/Char";
-                imagePath.append(thisChar);
-                imagePath += ".png";
-
-                numberImages[character] = dev->getVideoDriver()->createImageFromFile(imagePath);
-                if (numberImages[character]) {
-                    overallWidth+= numberImages[character]->getDimension().Width + PADDING_PX; //Padding at end
-                    if (numberImages[character]->getDimension().Height > maxHeight) {
-                        maxHeight = numberImages[character]->getDimension().Height;
+                if (thisChar >= '0' && thisChar <= '9') {
+                    irr::u32 digitIdx = static_cast<irr::u32>(thisChar - '0');
+                    if (!digitAttempted[digitIdx]) {
+                        irr::io::path imagePath = "media/Char";
+                        imagePath.append(thisChar);
+                        imagePath += ".png";
+                        cachedDigits[digitIdx] = driver->createImageFromFile(imagePath);
+                        digitAttempted[digitIdx] = true;
                     }
+                    digitImg = cachedDigits[digitIdx];
                 }
 
-
+                numberImages[character] = digitImg;
+                if (digitImg) {
+                    const irr::core::dimension2d<irr::u32>& dim = digitImg->getDimension();
+                    overallWidth += dim.Width + PADDING_PX;
+                    if (dim.Height > maxHeight) {
+                        maxHeight = dim.Height;
+                    }
+                }
             }
 
-            if (overallWidth>0) {
-            	irr::video::IImage* numberImage = dev->getVideoDriver()->createImage(irr::video::ECF_A8R8G8B8, irr::core::dimension2d<irr::u32>(overallWidth, maxHeight));
+            if (overallWidth > 0) {
+                irr::video::IImage* numberImage = driver->createImage(irr::video::ECF_A8R8G8B8, irr::core::dimension2d<irr::u32>(overallWidth, maxHeight));
                 if (!numberImage) {
                     return 0;
                 }
 
                 numberImage->fill(BG_COLOUR); //Transparent
-                //paste in the characters
                 irr::u32 nextXStart = 0;
-                for (irr::u32 character = 0; character<length; character++) {
+                const irr::u8 br = static_cast<irr::u8>(255 * brilliance);
+                const irr::video::SColor tint(255, br, br, br);
+
+                for (irr::u32 character = 0; character < length; character++) {
                     if (numberImages[character]) {
-                        irr::core::rect<irr::s32> sourceRect = irr::core::rect<irr::s32>(0,0,numberImages[character]->getDimension().Width,numberImages[character]->getDimension().Height);
-                        numberImages[character]->copyToWithAlpha(numberImage,irr::core::vector2d<irr::s32>(nextXStart,0),sourceRect,irr::video::SColor(255,255 * brilliance,255 * brilliance,255 * brilliance));
-                        nextXStart += numberImages[character]->getDimension().Width + PADDING_PX;
-                        numberImages[character]->drop();
+                        const irr::core::dimension2d<irr::u32>& dim = numberImages[character]->getDimension();
+                        irr::core::rect<irr::s32> sourceRect(0, 0, dim.Width, dim.Height);
+                        numberImages[character]->copyToWithAlpha(numberImage, irr::core::vector2d<irr::s32>(nextXStart, 0), sourceRect, tint);
+                        nextXStart += dim.Width + PADDING_PX;
                     }
                 }
                 return numberImage;
@@ -86,7 +112,6 @@ namespace NumberToImage
         } else {
             return 0;
         }
-
     }
 
 }
