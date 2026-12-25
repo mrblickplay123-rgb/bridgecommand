@@ -25,6 +25,25 @@ namespace NumberToImage
     const irr::u32 PADDING_PX = 1;
     const irr::video::SColor BG_COLOUR = irr::video::SColor(0,0,0,0);
 
+    namespace
+    {
+        irr::video::IVideoDriver* cachedDriver = 0;
+        std::array<irr::video::IImage*, 10> cachedDigits = {{0,0,0,0,0,0,0,0,0,0}};
+        std::array<bool, 10> digitAttempted = {{false,false,false,false,false,false,false,false,false,false}};
+    }
+
+    void clearCache()
+    {
+        for (irr::u32 d = 0; d < 10; ++d) {
+            if (cachedDigits[d]) {
+                cachedDigits[d]->drop();
+                cachedDigits[d] = 0;
+            }
+            digitAttempted[d] = false;
+        }
+        cachedDriver = 0;
+    }
+
     irr::video::IImage* getImage(irr::u32 number, irr::f32 brilliance, irr::IrrlichtDevice* dev)
     {
         if (!dev) {
@@ -36,18 +55,8 @@ namespace NumberToImage
         }
 
         // Cache digit images ('0'..'9') per video driver to avoid per-frame disk I/O and PNG decoding.
-        static irr::video::IVideoDriver* cachedDriver = 0;
-        static std::array<irr::video::IImage*, 10> cachedDigits = {{0,0,0,0,0,0,0,0,0,0}};
-        static std::array<bool, 10> digitAttempted = {{false,false,false,false,false,false,false,false,false,false}};
-
         if (cachedDriver != driver) {
-            for (irr::u32 d = 0; d < 10; ++d) {
-                if (cachedDigits[d]) {
-                    cachedDigits[d]->drop();
-                    cachedDigits[d] = 0;
-                }
-                digitAttempted[d] = false;
-            }
+            clearCache();
             cachedDriver = driver;
         }
 

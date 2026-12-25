@@ -39,6 +39,7 @@
 #include "Sound.hpp"
 #include "Utilities.hpp"
 #include "OperatingModeEnum.hpp"
+#include "NumberToImage.hpp"
 
 #include <cstdlib> //For rand(), srand()
 #include <vector>
@@ -917,6 +918,7 @@ int main(int argc, char ** argv)
             }
             #endif
 
+            NumberToImage::clearCache();
             device->drop();
             device = 0;
 
@@ -1453,6 +1455,7 @@ int main(int argc, char ** argv)
         std::cout << "Unloaded OpenXR" << std::endl;
     }
 
+    NumberToImage::clearCache();
     device->drop();
 
     scriptToExe = IniFile::iniFileToString(iniFilename, "script_stop_BC");
