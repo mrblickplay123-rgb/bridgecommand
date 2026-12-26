@@ -11,11 +11,20 @@ else (MSVC)
     include(ExternalProject)
     
     if (APPLE)
+        set(IRRLICHT_XCODE_ARGS)
+        if (CMAKE_OSX_ARCHITECTURES)
+            string(REPLACE ";" " " IRRLICHT_ARCHS "${CMAKE_OSX_ARCHITECTURES}")
+            list(APPEND IRRLICHT_XCODE_ARGS "ARCHS=${IRRLICHT_ARCHS}")
+            list(LENGTH CMAKE_OSX_ARCHITECTURES IRRLICHT_ARCH_COUNT)
+            if (IRRLICHT_ARCH_COUNT GREATER 1)
+                list(APPEND IRRLICHT_XCODE_ARGS "ONLY_ACTIVE_ARCH=NO")
+            endif ()
+        endif ()
         ExternalProject_Add(bc-irrlicht-internal
             SOURCE_DIR "${IRRLICHT_HOME}/source/Irrlicht/"
             BINARY_DIR "${IRRLICHT_HOME}/source/Irrlicht/"
             CONFIGURE_COMMAND ""
-            BUILD_COMMAND xcodebuild -project Irrlicht.xcodeproj
+            BUILD_COMMAND xcodebuild -project Irrlicht.xcodeproj ${IRRLICHT_XCODE_ARGS}
             INSTALL_COMMAND cp ${IRRLICHT_HOME}/lib/OSX/libIrrlicht.a ${IRRLICHT_HOME}/source/Irrlicht/
         )
     

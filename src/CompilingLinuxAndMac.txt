@@ -11,39 +11,39 @@ For Fedora/Red Hat:
 4) Run 'make' to actually build the program 
 5) Run './bridgecommand' to start the simulator.
 
-To build on Mac OSX:
-====================
+To build on macOS (Apple Silicon and Intel):
+============================================
 
-1) Ensure you have XCode installed (required to compile programs on Mac). This can be obtained from the App Store. You will also need the Command line tools, which can be installed with 'sudo xcode-select --install'
-2) Build the required sound packages:
+The build automatically detects the native host architecture (`arm64` on Apple
+Silicon, `x86_64` on Intel) and sets the matching deployment target (`11.0` for
+`arm64`, `10.13` for `x86_64`). No manual edits to `CMakeLists.txt` are needed.
 
-Libsndfile:
------------
-Download and uncompress libsndfile-1.0.28.tar.gz from http://www.mega-nerd.com/libsndfile/files/libsndfile-1.0.28.tar.gz
-Create a folder for the output, referred to as <Somewhere> (Absolute path)
-Change directory to where you've uncompressed libsndfile, then run the following in the terminal window:
+1) Install Xcode (from the App Store) and Command Line Tools:
+       xcode-select --install
 
-(If building to be compatible with older macOS versions, run export MACOSX_DEPLOYMENT_TARGET=10.7 before building libsndfile and portaudio, and then open a new terminal before running the main Bridge Command build)
+2) Install CMake (either via Homebrew or from https://cmake.org/download/):
+       brew install cmake
 
-./configure --disable-shared --prefix=<Somewhere>
-make
-make install
-cd <Somewhere>
-cp -a lib <BridgeCommandSourceLocation>/libs/libsndfile/
+3) From the repository root, build and install the static audio dependencies
+   (libsndfile 1.2.2 and portaudio 19.7.0) into `~/bc-deps` and copy them into
+   `src/libs/{libsndfile,portaudio}/`:
+       ./scripts/build_macos_deps.sh
 
-Portaudio:
-----------
-Download and uncompress pa_stable_v190600_20161030.tgz from http://www.portaudio.com/archives/pa_stable_v190600_20161030.tgz
-(For macOS Big Sur (11.0) and onwards, a more recent version is needed. 
-I have successfully compiled with http://files.portaudio.com/archives/pa_snapshot.tgz created Sunday, 07-Mar-2021 01:23:04 UTC)
-Change directory to where you've uncompressed Portaudio, then run the following in the terminal window:
+   The script is idempotent and skips rebuilding if the cached `.a` libraries
+   already match `uname -m`. You can override the cache directory with
+   `BC_DEPS_DIR=/path/to/cache ./scripts/build_macos_deps.sh`.
 
-./configure --disable-mac-universal --disable-shared --enable-static
-make
-cd lib/.libs/
-cp * <BridgeCommandSourceLocation>/libs/portaudio/lib/
+4) Build Bridge Command, package `BridgeCommand.app`, and launch it:
+       ./bin/makeAndBuildApp
 
-3) Download and install CMake using the OSX package from https://cmake.org/download/
-4) Open a terminal, and change directory to the 'bc/bin' directory, and run './makeAndBuildApp'
-If successful, this will build into the BridgeCommand.app, then run it
-This assumes that the CMake binary exists at /Applications/CMake.app/Contents/bin/cmake
+   Or run the steps manually from `bin/`:
+       cd bin
+       cmake ../src -DCMAKE_BUILD_TYPE=Release
+       cmake --build . --config Release --parallel "$(sysctl -n hw.ncpu)"
+       ctest --output-on-failure
+       ./macOScopy
+       open -n ./BridgeCommand.app
+
+   To override the architecture or deployment target explicitly, pass
+   `-DCMAKE_OSX_ARCHITECTURES=...` and/or `-DCMAKE_OSX_DEPLOYMENT_TARGET=...`
+   to `cmake`.

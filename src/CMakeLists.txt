@@ -3,15 +3,25 @@ project(bridgecommand)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_BUILD_TYPE "Release")
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
+endif ()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 if (APPLE)
-    SET(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -std=c++11 -stdlib=libc++ -mmacosx-version-min=10.13")
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13")
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
+    if (NOT CMAKE_OSX_ARCHITECTURES)
+        set(CMAKE_OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}" CACHE STRING "Target macOS architectures")
+    endif ()
+    if (NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        if (CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
+            set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment target")
+        else ()
+            set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS deployment target")
+        endif ()
+    endif ()
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -stdlib=libc++")
 endif (APPLE)
 
 if (WIN32)
@@ -177,8 +187,10 @@ if (APPLE)
         sndfile
         portaudio
         "-framework AudioUnit"
-	    "-framework AudioToolbox"
-	    "-framework CoreAudio"
+        "-framework AudioToolbox"
+        "-framework CoreAudio"
+        "-framework CoreFoundation"
+        "-framework CoreServices"
     )
 elseif (WIN32)
     target_link_libraries(bc_core PUBLIC

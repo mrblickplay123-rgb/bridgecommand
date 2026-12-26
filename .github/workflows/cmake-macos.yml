@@ -1,0 +1,85 @@
+name: CMake macOS
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: macOS (${{ matrix.arch-label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch-label: arm64
+          - os: macos-15-intel
+            arch-label: x86_64
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Show host info
+      run: |
+        echo "Architecture: $(uname -m)"
+        sw_vers
+        xcodebuild -version
+
+    - name: Ensure CMake is installed
+      run: |
+        if ! command -v cmake >/dev/null 2>&1; then
+          brew install cmake
+        fi
+        cmake --version
+
+    - name: Cache macOS static dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/bc-deps
+        key: macos-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_macos_deps.sh') }}
+
+    - name: Build macOS dependencies
+      run: ./scripts/build_macos_deps.sh
+
+    - name: Configure CMake
+      working-directory: bin
+      run: cmake ../src -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build
+      working-directory: bin
+      run: cmake --build . --config Release --parallel "$(sysctl -n hw.ncpu)"
+
+    - name: Run unit tests
+      working-directory: bin
+      run: ctest --output-on-failure
+
+    - name: Smoke check
+      working-directory: bin
+      run: |
+        VERSION_OUT="$(./bridgecommand --version)"
+        test -n "$VERSION_OUT"
+        echo "Smoke check version: $VERSION_OUT"
+        test -x ./bridgecommand-bc
+        file ./bridgecommand ./bridgecommand-bc
+        lipo -info ./bridgecommand ./bridgecommand-bc
+
+    - name: Package BridgeCommand.app
+      working-directory: bin
+      run: |
+        ./macOScopy
+        test -x BridgeCommand.app/Contents/MacOS/BridgeCommand
+        test -x BridgeCommand.app/Contents/Helpers/bc.app/Contents/MacOS/bc
+        file BridgeCommand.app/Contents/MacOS/BridgeCommand
+        lipo -info BridgeCommand.app/Contents/MacOS/BridgeCommand
+        ditto -c -k --sequesterRsrc --keepParent BridgeCommand.app "BridgeCommand-macos-${{ matrix.arch-label }}.zip"
+
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: BC_macos_${{ matrix.arch-label }}
+        path: bin/BridgeCommand-macos-${{ matrix.arch-label }}.zip
