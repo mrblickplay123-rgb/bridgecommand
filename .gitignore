@@ -41,3 +41,5 @@ src/libs/Irrlicht/irrlicht-svn/source/Irrlicht/tmp/
 bin/*.exe
 bin/*.dll
 bin/*.lib
+*.recipe
+bin/BridgeCommand.app/Contents/Helpers/*.app/Contents/MacOS/
