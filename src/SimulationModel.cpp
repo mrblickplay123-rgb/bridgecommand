@@ -1442,10 +1442,12 @@ SimulationModel::~SimulationModel()
     void SimulationModel::setMainCameraActive()
     {
         camera.setActive();
+        rain.setVisible(true);
     }
 
     void SimulationModel::setRadarCameraActive()
     {
+        rain.setVisible(false);
         radarCamera.setActive();
     }
 
@@ -1929,11 +1931,6 @@ SimulationModel::~SimulationModel()
         driver->setFog(light.getLightSColor(), irr::video::EFT_FOG_LINEAR , 0.01* appliedVisibilityRange*M_IN_NM, appliedVisibilityRange*M_IN_NM, 0.00003f /*exp fog parameter*/, true, true);
         lightLevel = light.getLightLevel();
 
-        }{ IPROF("Update rain");
-        //update rain
-        rain.setIntensity(rainIntensity);
-        rain.update(scenarioTime);
-
         }{ IPROF("Update other ships");
         //update other ship positions etc
         otherShips.update(deltaTime,scenarioTime,tideHeight,lightLevel,ownShip.getPosition(),ownShip.getLength()); //Update other ship motion (based on leg information), and light visibility.
@@ -1991,6 +1988,7 @@ SimulationModel::~SimulationModel()
 
             // Also move camera if in 'frozen' mode
             camera.applyOffset(deltaX,0,deltaZ);
+            rain.applyOffset(deltaX,0,deltaZ);
 
             //Change stored offset
             offsetPosition.X -= deltaX;
@@ -2010,6 +2008,17 @@ SimulationModel::~SimulationModel()
 
         //update the camera position
         camera.update(deltaTime);
+        }{ IPROF("Update rain");
+        RainUpdateContext rainCtx;
+        rainCtx.dt = deltaTime;
+        rainCtx.targetIntensity = rainIntensity;
+        rainCtx.windFromDeg = getWindDirection();
+        rainCtx.windSpeedKts = getWindSpeed();
+        rainCtx.cameraPos = camera.getPosition();
+        rainCtx.cameraNode = camera.getSceneNode();
+        rainCtx.ambientColor = light.getLightSColor();
+        rainCtx.ambientLevel = lightLevel;
+        rain.update(rainCtx);
         }{ IPROF("Update controls visualisation");
             if (isAzimuthDrive()) {
                 portEngineVisual.update(ownShip.getPortSchottel());

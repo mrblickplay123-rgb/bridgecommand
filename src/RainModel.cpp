@@ -61,14 +61,51 @@ void RainModel::reset()
     hasPrevCameraPos = false;
 }
 
-irr::core::vector3df RainModel::computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts)
+void RainModel::applyCameraOffset(irr::f32 dx, irr::f32 dy, irr::f32 dz)
 {
-    const irr::f32 speedMps = std::max(0.0f, windSpeedKts) * KTS_TO_MPS;
+    if (hasPrevCameraPos) {
+        prevCameraPos.X += dx;
+        prevCameraPos.Y += dy;
+        prevCameraPos.Z += dz;
+    }
+}
+
+irr::core::vector3df RainModel::computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts, irr::f32 maxWindSpeedMps)
+{
+    irr::f32 speedMps = std::max(0.0f, windSpeedKts) * KTS_TO_MPS;
+    if (maxWindSpeedMps > 0.0f && speedMps > maxWindSpeedMps) {
+        speedMps = maxWindSpeedMps;
+    }
     // Same convention as ManOverboard.cpp: windDirection is where wind comes FROM.
     const irr::f32 flowDirRad = (windFromDeg + 180.0f) * irr::core::DEGTORAD;
     const irr::f32 windX = speedMps * std::sin(flowDirRad);
     const irr::f32 windZ = speedMps * std::cos(flowDirRad);
     return irr::core::vector3df(windX, 0.0f, windZ);
+}
+
+irr::core::vector3df RainModel::clampRelativeVelocity(const irr::core::vector3df& rawRelVel, const RainModelParams& params)
+{
+    irr::core::vector3df rel = rawRelVel;
+
+    // Limit extreme horizontal-to-vertical tilt ratio so storm + high ship speed stays legible
+    const irr::f32 absY = std::fabs(rel.Y);
+    if (absY > 1e-4f && params.maxTiltRatio > 0.0f) {
+        const irr::f32 horizLen = std::sqrt(rel.X * rel.X + rel.Z * rel.Z);
+        const irr::f32 maxHoriz = absY * params.maxTiltRatio;
+        if (horizLen > maxHoriz) {
+            const irr::f32 scale = maxHoriz / horizLen;
+            rel.X *= scale;
+            rel.Z *= scale;
+        }
+    }
+
+    // Clamp total relative speed magnitude
+    const irr::f32 totalLen = rel.getLength();
+    if (params.maxRelativeSpeedMps > 0.0f && totalLen > params.maxRelativeSpeedMps) {
+        rel *= (params.maxRelativeSpeedMps / totalLen);
+    }
+
+    return rel;
 }
 
 const RainModelState& RainModel::update(const RainModelInput& input)
@@ -110,24 +147,25 @@ const RainModelState& RainModel::update(const RainModelInput& input)
     const irr::f32 norm = (span > 0.0f) ? clampValue((state.intensity - params.minIntensity) / span, 0.0f, 1.0f) : 0.0f;
 
     state.active = state.intensity > params.activeThreshold;
-    state.windFlowVelocity = computeWindFlowVelocity(input.windFromDeg, input.windSpeedKts);
+    state.windFlowVelocity = computeWindFlowVelocity(input.windFromDeg, input.windSpeedKts, params.maxWindSpeedMps);
 
     if (!state.active) {
         state.density = 0.0f;
         state.fallSpeed = 0.0f;
         state.opacity = 0.0f;
         state.dropVelocity = state.windFlowVelocity;
-        state.relativeVelocity = state.dropVelocity - state.cameraVelocity;
+        state.relativeVelocity = clampRelativeVelocity(state.dropVelocity - state.cameraVelocity, params);
         state.streakLength = 0.0f;
         return state;
     }
 
-    state.density = clampValue(lerpValue(params.densityMin, params.densityMax, norm), 0.0f, 1.0f);
+    const irr::f32 densityNorm = std::pow(norm, 1.25f);
+    state.density = clampValue(lerpValue(params.densityMin, params.densityMax, densityNorm), 0.0f, 1.0f);
     state.fallSpeed = std::max(0.0f, lerpValue(params.fallSpeedMin, params.fallSpeedMax, norm));
     state.opacity = clampValue(lerpValue(params.opacityMin, params.opacityMax, norm), 0.0f, 1.0f);
 
     state.dropVelocity = state.windFlowVelocity + irr::core::vector3df(0.0f, -state.fallSpeed, 0.0f);
-    state.relativeVelocity = state.dropVelocity - state.cameraVelocity;
+    state.relativeVelocity = clampRelativeVelocity(state.dropVelocity - state.cameraVelocity, params);
 
     const irr::f32 relSpeed = state.relativeVelocity.getLength();
     state.streakLength = clampValue(relSpeed * params.exposureTime, params.minStreakLength, params.maxStreakLength);

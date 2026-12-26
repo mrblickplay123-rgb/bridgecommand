@@ -36,12 +36,17 @@ struct RainModelParams
 
     // Streak opacity range (0..1)
     irr::f32 opacityMin = 0.0f;
-    irr::f32 opacityMax = 0.65f;
+    irr::f32 opacityMax = 0.78f;
 
     // Streak length = |relativeVelocity| * exposureTime, clamped
-    irr::f32 exposureTime = 0.04f; // seconds
+    irr::f32 exposureTime = 0.055f; // seconds
     irr::f32 minStreakLength = 0.08f; // meters
     irr::f32 maxStreakLength = 1.8f; // meters
+
+    // Extreme storm + ship speed clamping for visually plausible tilt/speed
+    irr::f32 maxWindSpeedMps = 35.0f; // m/s (~68 kts)
+    irr::f32 maxRelativeSpeedMps = 40.0f; // m/s
+    irr::f32 maxTiltRatio = 3.0f; // max |horizontal| / |vertical| ratio when falling
 
     // Camera velocity smoothing and jump reset (e.g. 1000 m normalization, teleport)
     irr::f32 cameraVelTimeConstant = 0.25f; // seconds
@@ -78,11 +83,13 @@ public:
 
     const RainModelState& update(const RainModelInput& input);
     void reset();
+    void applyCameraOffset(irr::f32 dx, irr::f32 dy, irr::f32 dz);
 
     const RainModelState& getState() const { return state; }
     const RainModelParams& getParams() const { return params; }
 
-    static irr::core::vector3df computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts);
+    static irr::core::vector3df computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts, irr::f32 maxWindSpeedMps = 35.0f);
+    static irr::core::vector3df clampRelativeVelocity(const irr::core::vector3df& rawRelVel, const RainModelParams& params);
 
 private:
     RainModelParams params;

@@ -214,6 +214,96 @@ static void testZeroDtNoChange()
     check(approx(after.windFlowVelocity.X, before.windFlowVelocity.X, 1e-6f), "dt=0 -> wind unchanged");
 }
 
+static void testWind270TiltsPlusX()
+{
+    RainModel model;
+    RainModelInput in;
+    in.dt = 0.25f;
+    in.targetIntensity = 5.0f;
+    in.windFromDeg = 270.0f;
+    in.windSpeedKts = 15.0f;
+    in.cameraPos = irr::core::vector3df(0.0f, 0.0f, 0.0f);
+
+    for (int i = 0; i < 20; ++i) {
+        model.update(in);
+    }
+
+    const RainModelState& s = model.getState();
+    check(s.relativeVelocity.X > 0.0f, "wind 270 stationary cam -> tilt +X");
+    check(s.relativeVelocity.Y < 0.0f, "wind 270 stationary cam -> falling down");
+    check(approx(s.relativeVelocity.Z, 0.0f, 1e-3f), "wind 270 stationary cam -> Z=0");
+}
+
+static void testMovingShip15KtsNoWind()
+{
+    RainModel model;
+    RainModelInput in;
+    in.dt = 0.05f;
+    in.targetIntensity = 6.0f;
+    in.windFromDeg = 0.0f;
+    in.windSpeedKts = 0.0f;
+
+    const irr::f32 speedMps = 15.0f * KTS_TO_MPS;
+    for (int i = 0; i < 60; ++i) {
+        in.cameraPos = irr::core::vector3df(0.0f, 0.0f, speedMps * in.dt * static_cast<irr::f32>(i));
+        model.update(in);
+    }
+
+    const RainModelState& s = model.getState();
+    check(approx(s.cameraVelocity.Z, speedMps, 0.2f), "15 kts ship -> cameraVelocity.Z ~ 15 kts");
+    check(s.relativeVelocity.Z < -speedMps * 0.9f, "15 kts ship no wind -> rain trails backwards (-Z)");
+    check(s.relativeVelocity.Y < 0.0f, "15 kts ship no wind -> falling down");
+}
+
+static void testExtremeStormClamping()
+{
+    RainModel model;
+    RainModelInput in;
+    in.dt = 0.05f;
+    in.targetIntensity = 10.0f;
+    in.windFromDeg = 270.0f;
+    in.windSpeedKts = 80.0f; // extreme storm
+
+    const irr::f32 shipSpeed = 30.0f * KTS_TO_MPS;
+    for (int i = 0; i < 60; ++i) {
+        in.cameraPos = irr::core::vector3df(-shipSpeed * in.dt * static_cast<irr::f32>(i), 0.0f, 0.0f);
+        model.update(in);
+    }
+
+    const RainModelState& s = model.getState();
+    const RainModelParams& p = model.getParams();
+    check(s.relativeVelocity.getLength() <= p.maxRelativeSpeedMps + 1e-3f,
+          "extreme storm + 30 kts -> relative speed clamped");
+    const irr::f32 horiz = std::sqrt(s.relativeVelocity.X * s.relativeVelocity.X +
+                                     s.relativeVelocity.Z * s.relativeVelocity.Z);
+    check(horiz <= std::fabs(s.relativeVelocity.Y) * p.maxTiltRatio + 1e-2f,
+          "extreme storm + 30 kts -> tilt ratio clamped");
+}
+
+static void testContinuityLowAndHigh()
+{
+    RainModel lowModel;
+    RainModel highModel;
+    RainModelInput in;
+    in.dt = 0.5f;
+
+    in.targetIntensity = 0.5f;
+    for (int i = 0; i < 40; ++i) {
+        lowModel.update(in);
+    }
+    in.targetIntensity = 10.0f;
+    for (int i = 0; i < 40; ++i) {
+        highModel.update(in);
+    }
+
+    const RainModelState& low = lowModel.getState();
+    const RainModelState& high = highModel.getState();
+    check(low.active && low.density > 0.02f && low.density < 0.12f,
+          "intensity 0.5 -> active and sparse");
+    check(high.active && high.density > 0.98f && high.opacity < 0.8f,
+          "intensity 10.0 -> dense without whiteout");
+}
+
 int main()
 {
     testBoundsZeroAndTen();
@@ -223,6 +313,10 @@ int main()
     testStationaryCamera();
     testCameraJumpReset();
     testZeroDtNoChange();
+    testWind270TiltsPlusX();
+    testMovingShip15KtsNoWind();
+    testExtremeStormClamping();
+    testContinuityLowAndHigh();
 
     if (g_failures > 0) {
         std::cerr << "test_rain_model: " << g_failures << " failure(s)\n";
