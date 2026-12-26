@@ -15,6 +15,7 @@
      51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA. */
 
 #include "SimulationModel.hpp"
+#include "FrameState.hpp"
 
 #include "ScenarioDataStructure.hpp"
 #include "GUIMain.hpp"
@@ -2107,8 +2108,12 @@ SimulationModel::~SimulationModel()
 	guiData->RateOfTurn = ownShip.getRateOfTurn();
 // DEE ^^^^
         }{ IPROF("Update gui data");
-        //send data to gui
-        guiMain->updateGuiData(guiData); //Set GUI heading in degrees and speed (in m/s)
+        //send read-only frame snapshot to gui
+        FrameState frameState;
+        frameState.guiData = guiData;
+        frameState.paused = paused;
+        frameState.radarOn = radarCalculation.isRadarOn();
+        guiMain->updateGuiData(frameState); //Set GUI heading in degrees and speed (in m/s)
         }
     }
 

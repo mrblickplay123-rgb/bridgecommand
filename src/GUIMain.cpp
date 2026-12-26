@@ -20,6 +20,7 @@
 
 
 #include "GUIMain.hpp"
+#include "FrameState.hpp"
 
 #include "Constants.hpp"
 #include "Utilities.hpp"
@@ -1115,6 +1116,15 @@ void GUIMain::load(irr::IrrlichtDevice* device, Lang* language, std::vector<std:
         triggerUpdateEvent.GUIEvent.Element = 0;
         triggerUpdateEvent.GUIEvent.EventType = irr::gui::EGET_SCROLL_BAR_CHANGED ;
         return device->postEventFromUser(triggerUpdateEvent);
+    }
+
+    void GUIMain::updateGuiData(const FrameState& frameState)
+    {
+        if (!frameState.guiData) {
+            return;
+        }
+        // Read-only seam: currently delegates to existing GUIData updater without mutating FrameState.
+        updateGuiData(const_cast<GUIData*>(frameState.guiData));
     }
 
     void GUIMain::updateGuiData(GUIData* guiData)

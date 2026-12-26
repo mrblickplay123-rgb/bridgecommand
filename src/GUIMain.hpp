@@ -31,6 +31,7 @@
 
 // Forward declarations
 class SimulationModel;
+struct FrameState;
 
 struct GUIData {
     irr::f32 lat;
@@ -229,6 +230,7 @@ public:
     void hideEngineAndRudder(); //Used for secondary mode
 //    void setInstruments(bool hasDepthSounder, irr::f32 maxSounderDepth, bool hasGPS);
     void updateGuiData(GUIData* guiData);
+    void updateGuiData(const FrameState& frameState);
     void showLogWindow();
     void drawGUI();
     void setExtraControlsWindowVisible(bool windowVisible);
