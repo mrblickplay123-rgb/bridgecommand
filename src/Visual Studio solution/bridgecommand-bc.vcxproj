@@ -288,6 +288,7 @@
     <ClInclude Include="..\ScenarioDataStructure.hpp" />
     <ClInclude Include="..\ScrollDial.h" />
     <ClInclude Include="..\Ship.hpp" />
+    <ClInclude Include="..\ShipDynamics.hpp" />
     <ClInclude Include="..\SimulationModel.hpp" />
     <ClInclude Include="..\Sky.hpp" />
     <ClInclude Include="..\Sound.hpp" />

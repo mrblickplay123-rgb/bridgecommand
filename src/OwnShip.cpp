@@ -16,6 +16,7 @@
 
 // Extends from the general 'Ship' class
 #include "OwnShip.hpp"
+#include "ShipDynamics.hpp"
 
 #include "Constants.hpp"
 #include "SimulationModel.hpp"
@@ -1905,39 +1906,8 @@ void OwnShip::update(irr::f32 deltaTime, irr::f32 scenarioTime, irr::f32 tideHei
             maxChangeInEngineThisCycle = deltaTime * thrustLeverMaxChangePerSecond;
 
             // Port Engine
-            if (portEngine < portAzimuthThrustLever)
-            {
-                // Port engine setting needs to increase
-                if (portEngine < (portAzimuthThrustLever - maxChangeInEngineThisCycle))
-                {
-                    // the port engine cannot attain the commanded setting on this cycle so increment by the most it can
-                    newPortEngine = portEngine + maxChangeInEngineThisCycle;
-                }
-                else
-                {
-                    // the port engine can attain the commanded setting on this cycle so set it so
-                    newPortEngine = portAzimuthThrustLever;
-                }
-            }
-            else
-            {
-                // Port engine setting needs to decrease
-                if (portEngine > (portAzimuthThrustLever + maxChangeInEngineThisCycle))
-                { // the port engine cannot attain the commanded setting on this cycle so decrement by the most it can
-                    newPortEngine = portEngine - maxChangeInEngineThisCycle;
-                }
-                else
-                {
-                    // the port engine can attain the commanded setting on this cycle so set it so
-                    newPortEngine = portAzimuthThrustLever;
-                }
-            } // end if increase port engine else decrease port engine
-              // there is another possibility and that is portEngine == portAzimuthThrustLever in which case nothing needs to happen so theres no code
-            if (std::abs(newPortEngine) < idleEngine)
-            {
-                // prevent a change that would make the engine speed reduce below idling rpm
-                newPortEngine = idleEngine * sign(newPortEngine);
-            }
+            newPortEngine = ShipDynamics::stepAzimuthEngine(
+                portEngine, portAzimuthThrustLever, maxChangeInEngineThisCycle, idleEngine);
             setPortEngine(newPortEngine);
 
             // DEE_NOV22 end of port engine code
@@ -1967,40 +1937,8 @@ void OwnShip::update(irr::f32 deltaTime, irr::f32 scenarioTime, irr::f32 tideHei
             // DEE_NOV22 end of port propulsion system clutch
 
             // Starboard Engine code
-            if (stbdEngine < stbdAzimuthThrustLever)
-            {
-                // Starboard engine setting needs to increase
-                if (stbdEngine < (stbdAzimuthThrustLever - maxChangeInEngineThisCycle))
-                {
-                    // the stbd engine cannot attain the commanded setting on this cycle so increment by the most it can
-                    newStbdEngine = stbdEngine + maxChangeInEngineThisCycle;
-                }
-                else
-                {
-                    // the stbd engine can maintain the commanded setting on this cycle so set it so
-                    newStbdEngine = stbdAzimuthThrustLever;
-                }
-            }
-            else
-            {
-                // Starboard engine setting needs to decrease
-                if (stbdEngine > (stbdAzimuthThrustLever + maxChangeInEngineThisCycle))
-                {
-                    // the stbd engine cannot attain the commanded setting on this cycle so decrement by the most it can
-                    newStbdEngine = stbdEngine - maxChangeInEngineThisCycle;
-                }
-                else
-                {
-                    // the starboard engine can attain the commanded setting on this cycle so set it so
-                    newStbdEngine = stbdAzimuthThrustLever;
-                }
-            }
-            // there is another possibility and that is stbdEngine == stbdAzimuthThrustLever in which case nothing needs to happen
-            if (std::abs(newStbdEngine) < idleEngine)
-            {
-                // prevent a change that would make the engine speed reduce below idling rpm
-                newStbdEngine = idleEngine * sign(newStbdEngine);
-            } // end if commanded engine speed is less than engine speed
+            newStbdEngine = ShipDynamics::stepAzimuthEngine(
+                stbdEngine, stbdAzimuthThrustLever, maxChangeInEngineThisCycle, idleEngine);
             setStbdEngine(newStbdEngine);
             // End of starboard engine code
 

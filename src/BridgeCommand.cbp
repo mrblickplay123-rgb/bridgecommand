@@ -225,6 +225,7 @@
 		<Unit filename="ScrollDial.h" />
 		<Unit filename="Ship.cpp" />
 		<Unit filename="Ship.hpp" />
+		<Unit filename="ShipDynamics.hpp" />
 		<Unit filename="SimulationModel.cpp" />
 		<Unit filename="SimulationModel.hpp" />
 		<Unit filename="Sky.cpp" />

@@ -18,6 +18,7 @@
 #include "../FrameState.hpp"
 #include "../InputCommand.hpp"
 #include "../RadarGeometry.hpp"
+#include "../ShipDynamics.hpp"
 #include <cmath>
 #include <iostream>
 
@@ -97,6 +98,24 @@ int main()
     // Contact at (0, 100) heading 90 deg (line z=100), checkAngle 45 deg -> 100 * sqrt(2)
     check(approx(RadarGeometry::rangeAtAngle(45.0f, 0.0f, 100.0f, 90.0f), 141.42135f, 0.05f),
           "rangeAtAngle 45 deg intersection == 141.42");
+
+    // 5. ShipDynamics golden checks
+    check(approx(ShipDynamics::stepRateLimited(0.0f, 1.0f, 0.25f), 0.25f, 1e-4f),
+          "stepRateLimited ramps up");
+    check(approx(ShipDynamics::stepRateLimited(0.9f, 1.0f, 0.25f), 1.0f, 1e-4f),
+          "stepRateLimited snaps to upper target");
+    check(approx(ShipDynamics::stepRateLimited(1.0f, 0.0f, 0.3f), 0.7f, 1e-4f),
+          "stepRateLimited ramps down");
+    check(approx(ShipDynamics::stepRateLimited(0.1f, 0.0f, 0.3f), 0.0f, 1e-4f),
+          "stepRateLimited snaps to lower target");
+    check(approx(ShipDynamics::clampToIdle(0.05f, 0.1f), 0.1f, 1e-4f),
+          "clampToIdle raises positive below idle");
+    check(approx(ShipDynamics::clampToIdle(-0.05f, 0.1f), -0.1f, 1e-4f),
+          "clampToIdle preserves negative sign");
+    check(approx(ShipDynamics::clampToIdle(0.0f, 0.1f), 0.0f, 1e-4f),
+          "clampToIdle keeps exact zero");
+    check(approx(ShipDynamics::stepAzimuthEngine(0.2f, 0.02f, 0.5f, 0.1f), 0.1f, 1e-4f),
+          "stepAzimuthEngine rate-limits and clamps to idle");
 
     if (g_failures > 0) {
         std::cerr << "test_stage3_golden: " << g_failures << " failure(s)\n";
