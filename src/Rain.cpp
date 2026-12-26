@@ -20,12 +20,12 @@
 
 namespace
 {
-    const irr::u32 kMaxDrops = 8000;
+    const irr::u32 kMaxDrops = 10000;
 
-    // Box half-extents around camera (meters): 44 x 28 x 44 m volume
-    const irr::f32 kVolumeHalfX = 22.0f;
-    const irr::f32 kVolumeHalfY = 14.0f;
-    const irr::f32 kVolumeHalfZ = 22.0f;
+    // Box half-extents around camera (meters): 8 x 4 x 8 m volume
+    const irr::f32 kVolumeHalfX = 4.0f;
+    const irr::f32 kVolumeHalfY = 2.0f;
+    const irr::f32 kVolumeHalfZ = 4.0f;
 
     const irr::f32 kNearFadeStart = 1.4f;
     const irr::f32 kNearFadeEnd = 3.5f;
