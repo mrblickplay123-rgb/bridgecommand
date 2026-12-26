@@ -127,6 +127,18 @@ int main()
     check(approx(ShipDynamics::windDragForce(0.0f, 1.225f, 100.0f), 0.0f, 1e-4f),
           "windDragForce zero relative wind");
 
+    // 6. RadarGeometry::sartStrength golden checks
+    const float mInNm = 1852.0f;
+    // At sartRange == 1 Nm, localRange == sartRange + 0.32 Nm (centre of first main return), angle == 0
+    check(approx(RadarGeometry::sartStrength(1.0f, mInNm, mInNm + 0.32f * mInNm, 0.0f, mInNm), 1.0f, 1e-4f),
+          "sartStrength first main return at 0 deg == 1.0");
+    // Between returns -> 0
+    check(approx(RadarGeometry::sartStrength(1.0f, mInNm, mInNm + 0.60f * mInNm, 0.0f, mInNm), 0.0f, 1e-4f),
+          "sartStrength between pulses == 0.0");
+    // Off-axis sidelobe attenuation must be strictly less than on-axis peak
+    const float offAxis = RadarGeometry::sartStrength(1.0f, mInNm, mInNm + 0.32f * mInNm, 5.0f, mInNm);
+    check(offAxis >= 0.0f && offAxis < 1.0f, "sartStrength off-axis attenuated");
+
     if (g_failures > 0) {
         std::cerr << "test_stage3_golden: " << g_failures << " failure(s)\n";
         return 1;

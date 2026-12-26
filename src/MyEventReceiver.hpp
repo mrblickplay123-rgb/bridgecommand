@@ -18,6 +18,7 @@
 #define __MYEVENTRECEIVER_HPP_INCLUDED__
 
 #include "irrlicht.h"
+#include "InputCommand.hpp"
 #include "NetworkPrimary.hpp"
 #include <string>
 #include <vector>
@@ -203,6 +204,8 @@ public:
   MyEventReceiver(irr::IrrlichtDevice* dev, SimulationModel* model, GUIMain* gui, Network* network, VRInterface* vrInterface, JoystickSetup joystickSetup, std::vector<std::string>* logMessages);
 
     bool OnEvent(const irr::SEvent& event);
+    bool popInputCommand(InputCommand& out) { return inputCommands.pop(out); }
+    bool hasInputCommands() const { return !inputCommands.empty(); }
     //irr::s32 GetScrollBarPosSpeed() const;
     //irr::s32 GetScrollBarPosHeading() const;
 
@@ -261,6 +264,7 @@ private:
     bool previousJoystickPOVInitialised;
 
     irr::u32 linesMode; // 0 = none, 1 = own ship end, 2 = other end
+    InputCommandQueue inputCommands;
 };
 
 #endif

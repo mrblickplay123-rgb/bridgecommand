@@ -87,6 +87,68 @@ namespace RadarGeometry
 
         return (ellipse <= 1.0f);
     }
+
+    inline irr::f32 sartStrength(
+        irr::f32 radarFactorSART,
+        irr::f32 sartRange,
+        irr::f32 localRange,
+        irr::f32 relativeSARTAngle,
+        irr::f32 mInNm)
+    {
+        const irr::f32 relativeSARTRange = localRange - sartRange;
+        const irr::f32 sartEchoStrength = radarFactorSART * std::pow(mInNm / sartRange, 2);
+
+        // radar sidelobes, following 'Target detection by marine radar', section 2.8.1
+        const irr::f32 widthFactor = 3.0f;
+        const irr::f32 waveLength = 0.1f;
+        const irr::f32 relativeAngleRadians = relativeSARTAngle * irr::core::DEGTORAD;
+
+        const irr::f32 intermediateCalculation = widthFactor * relativeAngleRadians / waveLength;
+        irr::f32 angleFactor = 1.0f;
+        if (intermediateCalculation != 0.0f) {
+            angleFactor = std::pow(std::sin(intermediateCalculation) / intermediateCalculation, 2);
+        }
+
+        irr::f32 returnStrength = 0.0f;
+
+        const irr::f32 mainReturnStart = 0.32f * mInNm;
+        const irr::f32 additionalReturnStart = 100.0f;
+        const irr::f32 returnSpacing = 0.64f * mInNm;
+        const irr::f32 mainReturnLength = 0.1f * mInNm;
+        const irr::f32 additionalReturnLength = 0.05f * mInNm;
+        const irr::f32 additionalReturnFactor = 0.01f;
+        const int numberOfReturns = 12;
+        const irr::f32 mainReturnEnd = mainReturnStart + returnSpacing * (numberOfReturns - 1);
+        const irr::f32 additionalReturnEnd = additionalReturnStart + returnSpacing * (numberOfReturns - 1);
+
+        if ((relativeSARTRange >= mainReturnStart - 0.5f * mainReturnLength) &&
+            (relativeSARTRange <= mainReturnEnd + 0.5f * mainReturnLength)) {
+            for (int i = 0; i < numberOfReturns; i++) {
+                const irr::f32 thisReturnDist = mainReturnStart + i * returnSpacing;
+                const irr::f32 thisReturnDistMin = thisReturnDist - mainReturnLength / 2.0f;
+                const irr::f32 thisReturnDistMax = thisReturnDistMin + mainReturnLength;
+
+                if ((relativeSARTRange >= thisReturnDistMin) && (relativeSARTRange <= thisReturnDistMax)) {
+                    returnStrength += angleFactor * sartEchoStrength;
+                }
+            }
+        }
+
+        if ((relativeSARTRange >= additionalReturnStart - 0.5f * additionalReturnLength) &&
+            (relativeSARTRange <= additionalReturnEnd + 0.5f * additionalReturnLength)) {
+            for (int i = 0; i < numberOfReturns; i++) {
+                const irr::f32 thisReturnDist = additionalReturnStart + i * returnSpacing;
+                const irr::f32 thisReturnDistMin = thisReturnDist - additionalReturnLength / 2.0f;
+                const irr::f32 thisReturnDistMax = thisReturnDistMin + additionalReturnLength;
+
+                if ((relativeSARTRange >= thisReturnDistMin) && (relativeSARTRange <= thisReturnDistMax)) {
+                    returnStrength += angleFactor * sartEchoStrength * additionalReturnFactor;
+                }
+            }
+        }
+
+        return returnStrength;
+    }
 }
 
 #endif // __RADAR_GEOMETRY_HPP_INCLUDED__

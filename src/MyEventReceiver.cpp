@@ -497,6 +497,7 @@ bool MyEventReceiver::OnEvent(const irr::SEvent &event)
             if (id == GUIMain::GUI_ID_RADAR_ONOFF_BUTTON)
             {
                 model->toggleRadarOn();
+                inputCommands.push(InputCommand(InputCommandType::ToggleRadar));
             }
 
             if (id == GUIMain::GUI_ID_RADAR_INCREASE_BUTTON)
@@ -996,6 +997,7 @@ bool MyEventReceiver::OnEvent(const irr::SEvent &event)
                 // Accelerator
                 case irr::KEY_KEY_0:
                     model->setAccelerator(0.0);
+                    inputCommands.push(InputCommand(InputCommandType::TogglePause, 0.0f, true));
                     break;
                 case irr::KEY_RETURN:
                     model->setAccelerator(1.0);
