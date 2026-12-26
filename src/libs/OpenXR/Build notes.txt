@@ -2,7 +2,15 @@ General note: Remember that user may need to enable high performance graphics fo
 
 
 ---------------------------------
-Notes for Visual Studio
+Notes for Visual Studio / CMake
+
+CMake builds (src/CMakeLists.txt) automatically compile openxr_loader as a static
+library from the vendored OpenXR-SDK-main sources (using the pre-generated files,
+with /MT for Release and /MTd for Debug). No separate prebuild step is required.
+
+The manual steps below are only needed for the legacy Visual Studio solution
+(src/Visual Studio solution/bridgecommand-bc.vcxproj), which still links against
+the prebuilt library in build\win64\src\loader\{Release,Debug}.
 
 Starting in OpenXR-SDK-main:
 

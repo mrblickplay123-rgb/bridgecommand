@@ -30,18 +30,28 @@ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /MTd")
 
 add_subdirectory(libs/asio)
 add_subdirectory(libs/serial)
+set(BUILD_LOADER ON CACHE BOOL "Build OpenXR loader" FORCE)
+set(DYNAMIC_LOADER OFF CACHE BOOL "Build OpenXR loader as a static library" FORCE)
+set(BUILD_API_LAYERS OFF CACHE BOOL "Disable OpenXR API layers" FORCE)
+set(BUILD_TESTS OFF CACHE BOOL "Disable OpenXR tests" FORCE)
+set(BUILD_CONFORMANCE_TESTS OFF CACHE BOOL "Disable OpenXR conformance tests" FORCE)
+set(BUILD_WITH_SYSTEM_JSONCPP OFF CACHE BOOL "Use bundled jsoncpp for OpenXR" FORCE)
+set(BUILD_FORCE_GENERATION OFF CACHE BOOL "Use pre-generated OpenXR loader sources" FORCE)
+add_subdirectory(libs/OpenXR/OpenXR-SDK-main EXCLUDE_FROM_ALL)
+if (MSVC AND TARGET openxr_loader)
+    set_target_properties(openxr_loader PROPERTIES
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    )
+endif ()
 include_directories("libs/enet-1.3.14/include")
 include_directories(libs/libsndfile/include)
 include_directories(libs/portaudio/include)
 include_directories(libs/Irrlicht/irrlicht-svn/include)
-include_directories(libs/OpenXR/OpenXR-SDK-main/include/openxr)
 
 LINK_DIRECTORIES(libs/libsndfile/lib)
 LINK_DIRECTORIES(libs/portaudio/lib)
 LINK_DIRECTORIES(libs/enet-1.3.14)
 LINK_DIRECTORIES(libs/Irrlicht/irrlicht-svn/lib/Win64-visualstudio)
-LINK_DIRECTORIES(libs/OpenXR/OpenXR-SDK-main/build/win64/src/loader/Release)
-LINK_DIRECTORIES(libs/OpenXR/OpenXR-SDK-main/build/win64/src/loader/Debug)
 else (WIN32)
 add_subdirectory(libs/asio)
 add_subdirectory(libs/enet-1.3.14)
@@ -204,8 +214,7 @@ elseif (WIN32)
         portaudio_x64
         winmm
         ws2_32
-        debug openxr_loaderd
-        optimized openxr_loader
+        openxr_loader
         opengl32
     )
 else ()
