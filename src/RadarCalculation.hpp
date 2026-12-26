@@ -239,6 +239,20 @@ class RadarCalculation
         std::vector<irr::f32> cellMinRange;
         std::vector<irr::f32> cellMaxRange;
         irr::u32 lastBitmapWidth;
+        // Cached inverse-mapping LUT for fast single-pass radar rendering (especially Head Up / Course Up)
+        std::vector<irr::u32> polarLUT; // packed: (angleIdx << 16) | stepIdx, or 0xFFFFFFFF if outside circle
+        std::vector<irr::u8> flatScanQuantised; // angularResolution * rangeResolution, 0..255
+        irr::u32 polarLUTWidth;
+        irr::f32 polarLUTOffCentre;
+        irr::u32 polarLUTAngRes;
+        irr::u32 polarLUTRangeRes;
+        irr::f32 lastRenderedHeading;
+        bool lastRenderedHeadUp;
+        irr::u32 colorLUT[256];
+        irr::video::SColor lastLUTfg;
+        irr::video::SColor lastLUTbg;
+        irr::f32 lastLUTbrill;
+        bool colorLUTValid;
         void scan(irr::core::vector3d<int64_t> offsetPosition, const Terrain& terrain, const OwnShip& ownShip, const Buoys& buoys, const OtherShips& otherShips, irr::f32 weather, irr::f32 rain, irr::f32 tideHeight, irr::f32 deltaTime, uint64_t absoluteTime, irr::f32 scenarioTime);
         void addRaconString(irr::f32 raconEchoStrength, irr::f32 cellLength, irr::f32 contactRange, std::string raconCode);
         void addRaconReturn(irr::f32 raconEchoStrength, irr::f32 cellLength, irr::f32 raconEchoLength, irr::f32 raconSpaceLength, irr::f32& raconEchoStart);

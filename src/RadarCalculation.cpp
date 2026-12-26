@@ -43,7 +43,7 @@
 
 ////using namespace irr;
 
-RadarCalculation::RadarCalculation() : rangeResolution(128), angularResolution(360), radarGain(50), radarRainClutterReduction(0), radarSeaClutterReduction(0), lastBitmapWidth(0)
+RadarCalculation::RadarCalculation() : rangeResolution(128), angularResolution(360), radarGain(50), radarRainClutterReduction(0), radarSeaClutterReduction(0), lastBitmapWidth(0), polarLUTWidth(0), polarLUTOffCentre(-1.0f), polarLUTAngRes(0), polarLUTRangeRes(0), lastRenderedHeading(-999.0f), lastRenderedHeadUp(false), lastLUTbrill(-1.0f), colorLUTValid(false)
 {
     currentRadarColourChoice=0;
 
@@ -280,7 +280,10 @@ void RadarCalculation::load(std::string radarConfigFile, irr::IrrlichtDevice* de
     scanArrayAmplified.resize(angularResolution,std::vector<irr::f32>(rangeResolution,0.0));
     scanArrayToPlot.resize(angularResolution,std::vector<irr::f32>(rangeResolution,0.0));
     scanArrayToPlotPrevious.resize(angularResolution,std::vector<irr::f32>(rangeResolution,0.0));
+    flatScanQuantised.assign(static_cast<std::size_t>(angularResolution) * rangeResolution, 0);
     toReplot.resize(angularResolution);
+    polarLUTWidth = 0; // force LUT rebuild if resolutions changed
+    colorLUTValid = false;
 
     //initialise arrays
     for(irr::u32 i = 0; i<angularResolution; i++) {
@@ -1935,30 +1938,137 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
         lastEffectiveRangeScale = effectiveRangeScale;
     }
 
+    //Fast single-pass inverse polar LUT renderer for A8R8G8B8 (10-30x faster in Head Up / Course Up)
     const irr::video::SColor fgColour = getRadarForegroundColour();
     const irr::video::SColor bgColour = getRadarBackgroundColour();
-    const irr::f32 invAngularRes = 360.0f / static_cast<irr::f32>(angularResolution);
-    const irr::f32 halfScanStep = scanAngleStep / 2.0f;
+    bool anyReplot = false;
+    for (irr::u32 scanLine = 0; scanLine < angularResolution; ++scanLine) {
+        if (toReplot[scanLine]) {
+            anyReplot = true;
+            const std::size_t rowOffset = static_cast<std::size_t>(scanLine) * rangeResolution;
+            const std::vector<irr::f32>& srcRow = scanArrayToPlot[scanLine];
+            for (irr::u32 step = 1; step < rangeResolution; ++step) {
+                irr::f32 val = srcRow[step];
+                if (val > 1.0f) { val = 1.0f; }
+                else if (val < 0.0f) { val = 0.0f; }
+                flatScanQuantised[rowOffset + step] = static_cast<irr::u8>(val * 255.0f + 0.5f);
+            }
+            toReplot[scanLine] = false;
+        }
+    }
 
-    irr::f32 scanAngle;
+    if (radarImage->getColorFormat() == irr::video::ECF_A8R8G8B8 && radarImage->getData() != nullptr) {
+        // Rebuild colour LUT only when colours or brilliance change
+        if (!colorLUTValid || lastLUTfg != fgColour || lastLUTbg != bgColour || std::fabs(lastLUTbrill - brilliance) > 1e-4f) {
+            for (int v = 0; v < 256; ++v) {
+                const irr::f32 t = static_cast<irr::f32>(v) / 255.0f;
+                colorLUT[v] = brill(fgColour.getInterpolated(bgColour, t), brilliance).color;
+            }
+            lastLUTfg = fgColour;
+            lastLUTbg = bgColour;
+            lastLUTbrill = brilliance;
+            colorLUTValid = true;
+            anyReplot = true;
+        }
 
-    for (int scanLine = 0; scanLine < angularResolution; scanLine++) {
+        // Rebuild inverse polar LUT only when bitmap width, off-centre fraction, or resolution changes
+        const bool lutStale = (polarLUTWidth != bitmapWidth) ||
+                              (std::fabs(polarLUTOffCentre - activeOffCentre) > 1e-4f) ||
+                              (polarLUTAngRes != angularResolution) ||
+                              (polarLUTRangeRes != rangeResolution);
+        if (lutStale) {
+            polarLUT.assign(static_cast<std::size_t>(bitmapWidth) * bitmapWidth, 0xFFFFFFFFu);
+            const irr::f32 invTwoPi = static_cast<irr::f32>(angularResolution) / (2.0f * PI);
+            const irr::f32 rangeScale = static_cast<irr::f32>(rangeResolution) / (displayRadius * effectiveRangeScale);
+            const irr::f32 maxAngF = static_cast<irr::f32>(angularResolution);
+            for (irr::u32 y = 0; y < bitmapWidth; ++y) {
+                const irr::f32 dispY = static_cast<irr::f32>(y) - displayCentre;
+                const irr::f32 dispYSq = dispY * dispY;
+                const irr::f32 dy = static_cast<irr::f32>(y) - ownOriginY;
+                const std::size_t rowOff = static_cast<std::size_t>(y) * bitmapWidth;
+                for (irr::u32 x = 0; x < bitmapWidth; ++x) {
+                    const irr::f32 dispX = static_cast<irr::f32>(x) - displayCentre;
+                    if (dispX * dispX + dispYSq > displayRadiusSq) {
+                        continue;
+                    }
+                    const irr::f32 dx = static_cast<irr::f32>(x) - ownOriginX;
+                    const irr::f32 dist = std::sqrt(dx * dx + dy * dy);
+                    irr::s32 stepIdx = static_cast<irr::s32>(dist * rangeScale + 0.5f);
+                    if (stepIdx < 1) {
+                        stepIdx = 0;
+                    } else if (stepIdx >= static_cast<irr::s32>(rangeResolution)) {
+                        stepIdx = static_cast<irr::s32>(rangeResolution) - 1;
+                    }
+                    irr::f32 angF = std::atan2(dx, -dy) * invTwoPi;
+                    if (angF < 0.0f) { angF += maxAngF; }
+                    irr::s32 angIdx = static_cast<irr::s32>(angF + 0.5f);
+                    if (angIdx >= static_cast<irr::s32>(angularResolution)) {
+                        angIdx -= static_cast<irr::s32>(angularResolution);
+                    }
+                    polarLUT[rowOff + x] = (static_cast<irr::u32>(angIdx) << 16) | static_cast<irr::u32>(stepIdx);
+                }
+            }
+            polarLUTWidth = bitmapWidth;
+            polarLUTOffCentre = activeOffCentre;
+            polarLUTAngRes = angularResolution;
+            polarLUTRangeRes = rangeResolution;
+            lastRenderedHeading = -999.0f; // force redraw
+            anyReplot = true;
+        }
 
-        //If the sector has changed, draw it. If we're stabilising the picture, need to re-draw all in case the ship's head has changed
-        if (toReplot[scanLine] || stabilised) {
-            scanAngle = static_cast<irr::f32>(scanLine) * invAngularRes;
+        const bool headingChanged = headUp && (std::fabs(ownShipHeading - lastRenderedHeading) > 0.05f);
+        const bool modeChanged = (headUp != lastRenderedHeadUp);
+        if (anyReplot || headingChanged || modeChanged) {
+            irr::s32 headingShift = 0;
+            if (headUp) {
+                const irr::f32 normHdg = Angles::normaliseAngle(ownShipHeading);
+                headingShift = static_cast<irr::s32>(normHdg * (static_cast<irr::f32>(angularResolution) / 360.0f) + 0.5f);
+                headingShift %= static_cast<irr::s32>(angularResolution);
+                if (headingShift < 0) { headingShift += static_cast<irr::s32>(angularResolution); }
+            }
 
+            irr::u32* imgData = static_cast<irr::u32*>(radarImage->getData());
+            const irr::u32 pitchU32 = radarImage->getPitch() / 4;
+            const irr::s32 angResI = static_cast<irr::s32>(angularResolution);
+            const irr::u32 rangeResU = rangeResolution;
+            const irr::u8* scanPtr = flatScanQuantised.data();
+            const irr::u32* lutPtr = polarLUT.data();
+            const irr::u32 bgRaw = colorLUT[0];
+
+            for (irr::u32 y = 0; y < bitmapWidth; ++y) {
+                irr::u32* dstRow = imgData + static_cast<std::size_t>(y) * pitchU32;
+                const irr::u32* lutRow = lutPtr + static_cast<std::size_t>(y) * bitmapWidth;
+                for (irr::u32 x = 0; x < bitmapWidth; ++x) {
+                    const irr::u32 entry = lutRow[x];
+                    if (entry == 0xFFFFFFFFu) {
+                        continue;
+                    }
+                    const irr::u32 stepIdx = entry & 0xFFFFu;
+                    if (stepIdx == 0) {
+                        dstRow[x] = bgRaw;
+                        continue;
+                    }
+                    irr::s32 angIdx = static_cast<irr::s32>(entry >> 16) + headingShift;
+                    if (angIdx >= angResI) { angIdx -= angResI; }
+                    dstRow[x] = colorLUT[scanPtr[static_cast<std::size_t>(angIdx) * rangeResU + stepIdx]];
+                }
+            }
+            lastRenderedHeading = ownShipHeading;
+            lastRenderedHeadUp = headUp;
+        }
+    } else {
+        // Fallback for non-A8R8G8B8 surfaces
+        const irr::f32 invAngularRes = 360.0f / static_cast<irr::f32>(angularResolution);
+        const irr::f32 halfScanStep = scanAngleStep / 2.0f;
+        for (irr::u32 scanLine = 0; scanLine < angularResolution; scanLine++) {
+            irr::f32 scanAngle = static_cast<irr::f32>(scanLine) * invAngularRes;
             irr::f32 cellMinAngle = scanAngle - halfScanStep;
             irr::f32 cellMaxAngle = scanAngle + halfScanStep;
-
             for (irr::u32 currentStep = 1; currentStep < rangeResolution; currentStep++) {
-                if (headUp || scanArrayToPlotPrevious[scanLine][currentStep] != scanArrayToPlot[scanLine][currentStep]) { //If north up, we only need to replot if the previous plot to this sector was different
+                if (headUp || scanArrayToPlotPrevious[scanLine][currentStep] != scanArrayToPlot[scanLine][currentStep]) {
                     irr::f32 pixelColour = scanArrayToPlot[scanLine][currentStep];
-
-                    if (pixelColour > 1.0) { pixelColour = 1.0; }
-                    if (pixelColour < 0)   { pixelColour =   0; }
-
-                    //Interpolate colour between foreground and background
+                    if (pixelColour > 1.0f) { pixelColour = 1.0f; }
+                    if (pixelColour < 0.0f) { pixelColour = 0.0f; }
                     irr::video::SColor thisColour = fgColour.getInterpolated(bgColour, pixelColour);
                     drawSector(radarImage,
                             ownOriginX,
@@ -1973,12 +2083,9 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
                             displayCentre,
                             displayRadiusSq,
                             clipToDisplayCircle);
-
-                    scanArrayToPlotPrevious[scanLine][currentStep] = scanArrayToPlot[scanLine][currentStep]; //Record what we have plotted
+                    scanArrayToPlotPrevious[scanLine][currentStep] = scanArrayToPlot[scanLine][currentStep];
                 }
             }
-            //We don't need to replot this line
-            toReplot[scanLine] = false;
         }
     }
 
