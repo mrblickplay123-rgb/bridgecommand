@@ -1,0 +1,136 @@
+/*   Bridge Command 5.0 Ship Simulator
+     Copyright (C) 2026 Bridge Command contributors
+
+     This program is free software; you can redistribute it and/or modify
+     it under the terms of the GNU General Public License version 2 as
+     published by the Free Software Foundation
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY Or FITNESS For A PARTICULAR PURPOSE.  See the
+     GNU General Public License For more details.
+
+     You should have received a copy of the GNU General Public License along
+     with this program; if not, write to the Free Software Foundation, Inc.,
+     51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA. */
+
+#include "RainModel.hpp"
+#include "Constants.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+    irr::f32 clampValue(irr::f32 value, irr::f32 low, irr::f32 high)
+    {
+        if (value < low) {
+            return low;
+        }
+        if (value > high) {
+            return high;
+        }
+        return value;
+    }
+
+    irr::f32 lerpValue(irr::f32 a, irr::f32 b, irr::f32 t)
+    {
+        return a + (b - a) * t;
+    }
+
+    irr::f32 smoothingAlpha(irr::f32 dt, irr::f32 timeConstant)
+    {
+        if (timeConstant <= 0.0f) {
+            return 1.0f;
+        }
+        return 1.0f - std::exp(-dt / timeConstant);
+    }
+}
+
+RainModel::RainModel(const RainModelParams& params)
+    : params(params)
+    , state()
+    , prevCameraPos(0.0f, 0.0f, 0.0f)
+    , hasPrevCameraPos(false)
+{
+}
+
+void RainModel::reset()
+{
+    state = RainModelState();
+    prevCameraPos = irr::core::vector3df(0.0f, 0.0f, 0.0f);
+    hasPrevCameraPos = false;
+}
+
+irr::core::vector3df RainModel::computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts)
+{
+    const irr::f32 speedMps = std::max(0.0f, windSpeedKts) * KTS_TO_MPS;
+    // Same convention as ManOverboard.cpp: windDirection is where wind comes FROM.
+    const irr::f32 flowDirRad = (windFromDeg + 180.0f) * irr::core::DEGTORAD;
+    const irr::f32 windX = speedMps * std::sin(flowDirRad);
+    const irr::f32 windZ = speedMps * std::cos(flowDirRad);
+    return irr::core::vector3df(windX, 0.0f, windZ);
+}
+
+const RainModelState& RainModel::update(const RainModelInput& input)
+{
+    if (input.dt <= 0.0f) {
+        return state;
+    }
+
+    const irr::f32 target = clampValue(input.targetIntensity, params.minIntensity, params.maxIntensity);
+    const irr::f32 intensityAlpha = smoothingAlpha(input.dt, params.intensityTimeConstant);
+    state.intensity = clampValue(
+        state.intensity + (target - state.intensity) * intensityAlpha,
+        params.minIntensity,
+        params.maxIntensity
+    );
+    if (target <= params.minIntensity && state.intensity < params.activeThreshold) {
+        state.intensity = params.minIntensity;
+    }
+
+    // Update smoothed camera velocity, resetting on large position jumps
+    if (!hasPrevCameraPos) {
+        prevCameraPos = input.cameraPos;
+        hasPrevCameraPos = true;
+        state.cameraVelocity = irr::core::vector3df(0.0f, 0.0f, 0.0f);
+    } else {
+        const irr::core::vector3df deltaPos = input.cameraPos - prevCameraPos;
+        const irr::f32 dist = deltaPos.getLength();
+        if (dist > params.cameraJumpThresholdM) {
+            state.cameraVelocity = irr::core::vector3df(0.0f, 0.0f, 0.0f);
+        } else {
+            const irr::core::vector3df instantVel = deltaPos * (1.0f / input.dt);
+            const irr::f32 camAlpha = smoothingAlpha(input.dt, params.cameraVelTimeConstant);
+            state.cameraVelocity += (instantVel - state.cameraVelocity) * camAlpha;
+        }
+        prevCameraPos = input.cameraPos;
+    }
+
+    const irr::f32 span = params.maxIntensity - params.minIntensity;
+    const irr::f32 norm = (span > 0.0f) ? clampValue((state.intensity - params.minIntensity) / span, 0.0f, 1.0f) : 0.0f;
+
+    state.active = state.intensity > params.activeThreshold;
+    state.windFlowVelocity = computeWindFlowVelocity(input.windFromDeg, input.windSpeedKts);
+
+    if (!state.active) {
+        state.density = 0.0f;
+        state.fallSpeed = 0.0f;
+        state.opacity = 0.0f;
+        state.dropVelocity = state.windFlowVelocity;
+        state.relativeVelocity = state.dropVelocity - state.cameraVelocity;
+        state.streakLength = 0.0f;
+        return state;
+    }
+
+    state.density = clampValue(lerpValue(params.densityMin, params.densityMax, norm), 0.0f, 1.0f);
+    state.fallSpeed = std::max(0.0f, lerpValue(params.fallSpeedMin, params.fallSpeedMax, norm));
+    state.opacity = clampValue(lerpValue(params.opacityMin, params.opacityMax, norm), 0.0f, 1.0f);
+
+    state.dropVelocity = state.windFlowVelocity + irr::core::vector3df(0.0f, -state.fallSpeed, 0.0f);
+    state.relativeVelocity = state.dropVelocity - state.cameraVelocity;
+
+    const irr::f32 relSpeed = state.relativeVelocity.getLength();
+    state.streakLength = clampValue(relSpeed * params.exposureTime, params.minStreakLength, params.maxStreakLength);
+
+    return state;
+}
