@@ -1,0 +1,43 @@
+*.o
+*.d
+*.a
+*.depend
+*.layout
+*.cscope_file_list
+*~
+*.swp
+*.swo
+.DS_Store
+._*
+.vscode/
+.vs/
+.idea/
+*.obj
+*.tlog
+*.log
+*.pdb
+*.iobj
+*.ipdb
+*.ilk
+*.exp
+*.lastbuildstate
+*.recipe
+build/
+build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+Testing/
+src/Visual Studio solution/Release/
+src/Visual Studio solution/Debug/
+src/Visual Studio solution/x64/
+Thumbs.db
+src/libs/Irrlicht/irrlicht-svn/lib/Linux/
+src/libs/Irrlicht/irrlicht-svn/source/Irrlicht/src/
+src/libs/Irrlicht/irrlicht-svn/source/Irrlicht/tmp/
+*.kdev4
+bin/*.exe
+bin/*.dll
+bin/*.lib
