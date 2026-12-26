@@ -47,6 +47,40 @@ if (NOT APPLE)
     #add_definitions(-DFOR_DEB)
 endif (NOT APPLE)
 
+option(BC_ENABLE_WARNINGS "Enable baseline compiler warnings" OFF)
+option(BC_ENABLE_SANITIZERS "Enable ASan/UBSan on GCC/Clang" OFF)
+option(BUILD_TESTING "Build unit tests" ON)
+
+if (BC_ENABLE_WARNINGS)
+    if (MSVC)
+        add_compile_options(/W3)
+    else ()
+        add_compile_options(-Wall -Wextra)
+    endif ()
+endif ()
+
+if (BC_ENABLE_SANITIZERS AND NOT MSVC)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif ()
+
+# Shared common library used by simulator and companion tools
+set(BC_COMMON_SOURCES
+    Angles.cpp
+    IniFile.cpp
+    Lang.cpp
+    ScenarioDataStructure.cpp
+    Utilities.cpp
+)
+
+add_library(bc_common STATIC ${BC_COMMON_SOURCES})
+target_include_directories(bc_common PUBLIC ${CMAKE_SOURCE_DIR})
+if (WIN32)
+    target_link_libraries(bc_common PUBLIC irrlicht)
+else ()
+    target_link_libraries(bc_common PUBLIC bc-irrlicht)
+endif ()
+
 # optional tools
 add_subdirectory(controller)
 add_subdirectory(editor)
@@ -61,11 +95,9 @@ if (NOT APPLE AND NOT WIN32)
 find_package(OpenXR REQUIRED)
 endif(NOT APPLE AND NOT WIN32)
 
-set(BC_SOURCES
+set(BC_CORE_SOURCES
     iprof.cpp
-    main.cpp
     AIS.cpp
-    Angles.cpp
     Autopilot.cpp
     AzimuthDial.cpp
     Buoy.cpp
@@ -77,11 +109,9 @@ set(BC_SOURCES
     GUIMain.cpp
     GUIRectangle.cpp
     HeadingIndicator.cpp
-    IniFile.cpp
     LandLights.cpp
     LandObject.cpp
     LandObjects.cpp
-    Lang.cpp
     Light.cpp
     Line.cpp
     Lines.cpp
@@ -102,7 +132,6 @@ set(BC_SOURCES
     RadarScreen.cpp
     Rain.cpp
     ScenarioChoice.cpp
-    ScenarioDataStructure.cpp
     ScrollDial.cpp
     Ship.cpp
     SimulationModel.cpp
@@ -111,16 +140,18 @@ set(BC_SOURCES
     StartupEventReceiver.cpp
     Terrain.cpp
     Tide.cpp
-    Utilities.cpp
     VRInterface.cpp
-	ExitMessage.cpp
+    ExitMessage.cpp
     Water.cpp
     BCTerrainSceneNode.cpp
     BCTerrainTriangleSelector.cpp
 )
 
+add_library(bc_core STATIC ${BC_CORE_SOURCES})
+target_include_directories(bc_core PUBLIC ${CMAKE_SOURCE_DIR})
+
 add_executable(bridgecommand-bc
-    ${BC_SOURCES}
+    main.cpp
 )
 
 if (APPLE)
@@ -136,11 +167,11 @@ if (APPLE)
       INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/libs/portaudio/include"
     )
 
-    target_link_libraries(bridgecommand-bc PRIVATE
+    target_link_libraries(bc_core PUBLIC
+        bc_common
         bc-asio
         enet
         bc-serial
-        bc-irrlicht
         Threads::Threads
         sndfile
         portaudio
@@ -149,11 +180,11 @@ if (APPLE)
 	    "-framework CoreAudio"
     )
 elseif (WIN32)
-    target_link_libraries(bridgecommand-bc PRIVATE
+    target_link_libraries(bc_core PUBLIC
+        bc_common
         bc-asio
         enet64
         bc-serial
-        irrlicht 
         Threads::Threads
         sndfile
         portaudio_x64
@@ -164,11 +195,11 @@ elseif (WIN32)
         opengl32
     )
 else ()
-    target_link_libraries(bridgecommand-bc PRIVATE
+    target_link_libraries(bc_core PUBLIC
+        bc_common
         bc-asio
         enet
         bc-serial
-        bc-irrlicht
         Threads::Threads
         sndfile
         portaudio
@@ -176,4 +207,11 @@ else ()
         GL
         OpenXR::openxr_loader
     )
+endif ()
+
+target_link_libraries(bridgecommand-bc PRIVATE bc_core)
+
+if (BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
 endif ()

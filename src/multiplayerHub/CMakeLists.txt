@@ -1,10 +1,6 @@
 
 add_executable(bridgecommand-mh
     main.cpp
-    ../IniFile.cpp
-    ../Lang.cpp
-    ../Utilities.cpp
-    ../ScenarioDataStructure.cpp
     LinesData.cpp
     Network.cpp
     ScenarioChoice.cpp
@@ -15,15 +11,15 @@ add_executable(bridgecommand-mh
 
 if (WIN32)
 target_link_libraries(bridgecommand-mh
+    bc_common
     enet64
-    irrlicht
     winmm
     ws2_32
 )
 else ()
 target_link_libraries(bridgecommand-mh
+    bc_common
     enet
-    bc-irrlicht
 )
 endif ()
 

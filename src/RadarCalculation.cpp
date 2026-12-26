@@ -26,6 +26,7 @@
 #include "Constants.hpp"
 #include "IniFile.hpp"
 #include "NumberToImage.hpp"
+#include "RadarGeometry.hpp"
 #include "Utilities.hpp"
 
 #include <iostream>
@@ -42,7 +43,7 @@
 
 ////using namespace irr;
 
-RadarCalculation::RadarCalculation() : rangeResolution(128), angularResolution(360), radarGain(50), radarRainClutterReduction(0), radarSeaClutterReduction(0)
+RadarCalculation::RadarCalculation() : rangeResolution(128), angularResolution(360), radarGain(50), radarRainClutterReduction(0), radarSeaClutterReduction(0), lastBitmapWidth(0)
 {
     currentRadarColourChoice=0;
 
@@ -1925,9 +1926,6 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
     irr::f32 centrePixel = (bitmapWidth-1.0)/2.0; //The centre of the bitmap. Normally this will be a fractional number (##.5)
 
     //precalculate cell max/min range for speed outside nested loop
-    static std::vector<irr::f32> cellMinRange;
-    static std::vector<irr::f32> cellMaxRange;
-    static irr::u32 lastBitmapWidth = 0;
     if (cellMinRange.size() != rangeResolution || lastBitmapWidth != bitmapWidth) {
         cellMinRange.resize(rangeResolution);
         cellMaxRange.resize(rangeResolution);
@@ -2369,33 +2367,7 @@ irr::f32 RadarCalculation::radarNoise(irr::f32 radarNoiseLevel, irr::f32 radarSe
 
 bool RadarCalculation::isPointInEllipse(irr::f32 pointX, irr::f32 pointZ, irr::f32 centreX, irr::f32 centreZ, irr::f32 width, irr::f32 length, irr::f32 angle)
 {
-    const irr::f32 dx = pointX - centreX;
-    const irr::f32 dz = pointZ - centreZ;
-
-    // Quick first check
-    if (std::fmax(std::fabs(dx), std::fabs(dz)) > std::fmax(width, length)) {
-        return false;
-    }
-
-    // Detailed check
-    const irr::f32 halfWidth2 = (width * 0.5f) * (width * 0.5f);
-    const irr::f32 halfLength2 = (length * 0.5f) * (length * 0.5f);
-
-    if (halfLength2 == 0.0f || halfWidth2 == 0.0f) {
-        return false;
-    }
-
-    // See https://stackoverflow.com/a/16824748/12829372
-    const irr::f32 rad = -angle * irr::core::DEGTORAD;
-    const irr::f32 cosAngle = std::cos(rad);
-    const irr::f32 sinAngle = std::sin(rad);
-
-    const irr::f32 termA = cosAngle * dx + sinAngle * dz;
-    const irr::f32 termB = sinAngle * dx - cosAngle * dz;
-
-    const irr::f32 ellipse = (termA * termA) / halfWidth2 + (termB * termB) / halfLength2;
-
-    return (ellipse <= 1.0f);
+    return RadarGeometry::isPointInEllipse(pointX, pointZ, centreX, centreZ, width, length, angle);
 }
 
 irr::video::SColor RadarCalculation::getRadarForegroundColour() const

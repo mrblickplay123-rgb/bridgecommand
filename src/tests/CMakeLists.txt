@@ -1,0 +1,19 @@
+add_executable(test_angles test_angles.cpp)
+target_link_libraries(test_angles PRIVATE bc_common)
+add_test(NAME test_angles COMMAND test_angles)
+
+add_executable(test_ini test_ini.cpp)
+target_link_libraries(test_ini PRIVATE bc_common)
+add_test(NAME test_ini COMMAND test_ini)
+
+add_executable(test_scenario test_scenario.cpp)
+target_link_libraries(test_scenario PRIVATE bc_common)
+add_test(NAME test_scenario COMMAND test_scenario)
+
+add_executable(test_radar_geometry test_radar_geometry.cpp)
+target_link_libraries(test_radar_geometry PRIVATE bc_common)
+add_test(NAME test_radar_geometry COMMAND test_radar_geometry)
+
+add_executable(test_tide test_tide.cpp ../Tide.cpp)
+target_link_libraries(test_tide PRIVATE bc_common)
+add_test(NAME test_tide COMMAND test_tide)

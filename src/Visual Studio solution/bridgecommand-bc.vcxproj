@@ -273,9 +273,11 @@
     <ClInclude Include="..\OtherShips.hpp" />
     <ClInclude Include="..\OutlineScrollBar.h" />
     <ClInclude Include="..\OwnShip.hpp" />
+    <ClInclude Include="..\IrrlichtPtr.hpp" />
     <ClInclude Include="..\profile.hpp" />
     <ClInclude Include="..\RadarCalculation.hpp" />
     <ClInclude Include="..\RadarData.hpp" />
+    <ClInclude Include="..\RadarGeometry.hpp" />
     <ClInclude Include="..\RadarScreen.hpp" />
     <ClInclude Include="..\Rain.hpp" />
     <ClInclude Include="..\ScenarioChoice.hpp" />

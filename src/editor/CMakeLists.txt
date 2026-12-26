@@ -1,10 +1,6 @@
 
 add_executable(bridgecommand-ed
     main.cpp
-    ../IniFile.cpp
-    ../Lang.cpp
-    ../Utilities.cpp
-    ../ScenarioDataStructure.cpp
     ControllerModel.cpp
     EventReceiver.cpp
     ImportExportGUI.cpp
@@ -12,12 +8,6 @@ add_executable(bridgecommand-ed
     StartupEventReceiver.cpp
 )
 
-if (WIN32)
 target_link_libraries(bridgecommand-ed
-    irrlicht
+    bc_common
 )
-else ()
-target_link_libraries(bridgecommand-ed
-    bc-irrlicht
-)
-endif ()

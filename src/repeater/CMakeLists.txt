@@ -3,9 +3,6 @@ include_directories(${CMAKE_SOURCE_DIR}/libs/asio/include/)
 
 add_executable(bridgecommand-rp
     main.cpp
-    ../IniFile.cpp
-    ../Lang.cpp
-    ../Utilities.cpp
     ../HeadingIndicator.cpp
     ControllerModel.cpp
     EventReceiver.cpp
@@ -18,18 +15,18 @@ find_package(Threads REQUIRED)
 
 if (WIN32)
 target_link_libraries(bridgecommand-rp
+    bc_common
     bc-asio
     enet64
-    irrlicht
     Threads::Threads
     winmm
     ws2_32
 )
 else ()
 target_link_libraries(bridgecommand-rp
+    bc_common
     bc-asio
     enet
-    bc-irrlicht
     Threads::Threads
 )
 endif ()

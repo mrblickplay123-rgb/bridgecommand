@@ -8,9 +8,6 @@ add_executable(bridgecommand-mc
     main.cpp
     Network.cpp
     AISOverUDP.cpp
-    ../IniFile.cpp
-    ../Lang.cpp
-    ../Utilities.cpp
     ../ScrollDial.cpp
 )
 
@@ -19,9 +16,9 @@ find_package(Threads REQUIRED)
 
 if (WIN32)
 target_link_libraries(bridgecommand-mc
+    bc_common
     bc-asio
     enet64
-    irrlicht
     bc-aisparser
     Threads::Threads
     winmm
@@ -29,9 +26,9 @@ target_link_libraries(bridgecommand-mc
 )
 else ()
 target_link_libraries(bridgecommand-mc
+    bc_common
     bc-asio
     enet
-    bc-irrlicht
     bc-aisparser
     Threads::Threads
 )
