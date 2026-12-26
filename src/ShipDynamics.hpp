@@ -63,6 +63,25 @@ namespace ShipDynamics
         const float next = stepRateLimited(current, target, maxDelta);
         return clampToIdle(next, idleEngine);
     }
+
+    // Advances a control value by `rate * deltaTime` and clamps to [minVal, maxVal].
+    inline float stepClamped(float current, float rate, float deltaTime, float minVal, float maxVal)
+    {
+        float next = current + rate * deltaTime;
+        if (next > maxVal) {
+            return maxVal;
+        }
+        if (next < minVal) {
+            return minVal;
+        }
+        return next;
+    }
+
+    // Quadratic aerodynamic drag force matching OwnShip::update.
+    inline float windDragForce(float relWindSpeedMps, float airDensity, float area)
+    {
+        return -1.0f * (relWindSpeedMps * relWindSpeedMps) * sign(relWindSpeedMps) * 0.5f * airDensity * area;
+    }
 }
 
 #endif // __SHIP_DYNAMICS_HPP_INCLUDED__

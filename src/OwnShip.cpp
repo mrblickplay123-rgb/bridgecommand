@@ -1824,8 +1824,8 @@ void OwnShip::update(irr::f32 deltaTime, irr::f32 scenarioTime, irr::f32 tideHei
         irr::f32 frontalArea = breadth * airDraught;
         irr::f32 sideArea = length * airDraught;
 
-        irr::f32 axialWindDrag = -1 * pow(relWindAxial_mps, 2) * sign(relWindAxial_mps) * 0.5 * RHO_AIR * frontalArea;
-        irr::f32 lateralWindDrag = -1 * pow(relWindLateral_mps, 2) * sign(relWindLateral_mps) * 0.5 * RHO_AIR * sideArea;
+        irr::f32 axialWindDrag = ShipDynamics::windDragForce(relWindAxial_mps, RHO_AIR, frontalArea);
+        irr::f32 lateralWindDrag = ShipDynamics::windDragForce(relWindLateral_mps, RHO_AIR, sideArea);
 
         // Find tidal stream, based on our current absolute position
         irr::core::vector2df stream = model->getTidalStream(model->getLong(), model->getLat(), model->getTimestamp());
@@ -1839,24 +1839,8 @@ void OwnShip::update(irr::f32 deltaTime, irr::f32 scenarioTime, irr::f32 tideHei
         speedThroughWater = axialSpd - axialStream;
 
         // Update bow and stern thrusters, if being controlled by joystick buttons
-        bowThruster += deltaTime * bowThrusterRate;
-        if (bowThruster > 1)
-        {
-            bowThruster = 1;
-        }
-        if (bowThruster < -1)
-        {
-            bowThruster = -1;
-        }
-        sternThruster += deltaTime * sternThrusterRate;
-        if (sternThruster > 1)
-        {
-            sternThruster = 1;
-        }
-        if (sternThruster < -1)
-        {
-            sternThruster = -1;
-        }
+        bowThruster = ShipDynamics::stepClamped(bowThruster, bowThrusterRate, deltaTime, -1.0f, 1.0f);
+        sternThruster = ShipDynamics::stepClamped(sternThruster, sternThrusterRate, deltaTime, -1.0f, 1.0f);
 
         // DEE_DEC2022
         // portThrust stbdThrust  meaning changed to the magnitude of thrust

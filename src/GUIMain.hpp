@@ -442,6 +442,7 @@ private:
     irr::core::stringw lastRadarDisplayText;
 
     void updateVisibility();
+    void updateGuiDataImpl(const GUIData* guiData, GUIData* mutableSwapTarget);
     void hideInSecondary();
     void draw2dRadar();
     void draw2dBearing();

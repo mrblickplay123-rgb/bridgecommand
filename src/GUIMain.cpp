@@ -1123,11 +1123,18 @@ void GUIMain::load(irr::IrrlichtDevice* device, Lang* language, std::vector<std:
         if (!frameState.guiData) {
             return;
         }
-        // Read-only seam: currently delegates to existing GUIData updater without mutating FrameState.
-        updateGuiData(const_cast<GUIData*>(frameState.guiData));
+        updateGuiDataImpl(frameState.guiData, nullptr);
     }
 
     void GUIMain::updateGuiData(GUIData* guiData)
+    {
+        if (!guiData) {
+            return;
+        }
+        updateGuiDataImpl(guiData, guiData);
+    }
+
+    void GUIMain::updateGuiDataImpl(const GUIData* guiData, GUIData* mutableSwapTarget)
     {
 
         // TODO: Check the scroll bars exist!
@@ -1303,7 +1310,11 @@ guiTideHeight = guiData->tideHeight;
             }
         }
         if (arpaChanged) {
-            arpaContactStates.swap(guiData->arpaContactStates);
+            if (mutableSwapTarget) {
+                arpaContactStates.swap(mutableSwapTarget->arpaContactStates);
+            } else {
+                arpaContactStates = guiData->arpaContactStates;
+            }
             arpaListDirty = true;
         }
         setARPAList(guiData->arpaListSelection);

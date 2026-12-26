@@ -116,6 +116,16 @@ int main()
           "clampToIdle keeps exact zero");
     check(approx(ShipDynamics::stepAzimuthEngine(0.2f, 0.02f, 0.5f, 0.1f), 0.1f, 1e-4f),
           "stepAzimuthEngine rate-limits and clamps to idle");
+    check(approx(ShipDynamics::stepClamped(0.8f, 1.0f, 0.5f, -1.0f, 1.0f), 1.0f, 1e-4f),
+          "stepClamped clamps upper bound");
+    check(approx(ShipDynamics::stepClamped(-0.8f, -1.0f, 0.5f, -1.0f, 1.0f), -1.0f, 1e-4f),
+          "stepClamped clamps lower bound");
+    check(approx(ShipDynamics::windDragForce(10.0f, 1.225f, 100.0f), -6125.0f, 0.1f),
+          "windDragForce positive relative wind");
+    check(approx(ShipDynamics::windDragForce(-10.0f, 1.225f, 100.0f), 6125.0f, 0.1f),
+          "windDragForce negative relative wind");
+    check(approx(ShipDynamics::windDragForce(0.0f, 1.225f, 100.0f), 0.0f, 1e-4f),
+          "windDragForce zero relative wind");
 
     if (g_failures > 0) {
         std::cerr << "test_stage3_golden: " << g_failures << " failure(s)\n";
