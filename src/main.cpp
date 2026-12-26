@@ -25,6 +25,7 @@
 // Include the Irrlicht header
 #include "irrlicht.h"
 
+#include "Application.hpp"
 #include "DefaultEventReceiver.hpp"
 #include "GUIMain.hpp"
 #include "ScenarioDataStructure.hpp"
@@ -422,17 +423,7 @@ int main(int argc, char ** argv)
     IPROF_FUNC;
     #endif
 
-    #ifdef _WIN32
-    // Prevent Windows DWM DPI virtualization from scaling the window and clipping UI on HiDPI displays.
-    typedef BOOL (WINAPI *SetProcessDPIAwareFunc)();
-    HMODULE user32 = GetModuleHandleA("user32.dll");
-    if (user32) {
-        SetProcessDPIAwareFunc setDpiAware = reinterpret_cast<SetProcessDPIAwareFunc>(GetProcAddress(user32, "SetProcessDPIAware"));
-        if (setDpiAware) {
-            setDpiAware();
-        }
-    }
-    #endif
+    Application::ensureDpiAwareness();
 
     #ifdef FOR_DEB
     chdir("/usr/share/bridgecommand");
@@ -468,10 +459,12 @@ int main(int argc, char ** argv)
         iniFilename = userFolder + iniFilename;
     }
 
-    if ((argc>2)&&(strcmp(argv[1],"-c")==0)) {
-        iniFilename = std::string(argv[2]); //TODO: Check this for sanity?
-        std::cout << "Using Ini file >" << iniFilename << "<" << std::endl;
+    const ApplicationConfig appConfig = Application::parseArgs(argc, argv, iniFilename);
+    std::string iniFilenameResolved = appConfig.iniFilename;
+    if (appConfig.overrideIniFromCli) {
+        std::cout << "Using Ini file >" << iniFilenameResolved << "<" << std::endl;
     }
+    iniFilename = iniFilenameResolved;
 
     std::string scriptToExe = IniFile::iniFileToString(iniFilename, "script_start_BC");
     if (!scriptToExe.empty()) {

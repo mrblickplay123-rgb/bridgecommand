@@ -2291,31 +2291,9 @@ void RadarCalculation::drawCircle(irr::video::IImage * radarImage, irr::f32 cent
     }
 }
 
-irr::f32 RadarCalculation::rangeAtAngle(irr::f32 checkAngle,irr::f32 centreX, irr::f32 centreZ, irr::f32 heading)
+irr::f32 RadarCalculation::rangeAtAngle(irr::f32 checkAngle, irr::f32 centreX, irr::f32 centreZ, irr::f32 heading)
 {
-	//Special case is if heading and checkAngle are identical. In this case, return the centre point if it lies on the angle, and 0 if not
-	if (std::abs(Angles::normaliseAngle(checkAngle-heading)) < 0.001) {
-		if (Angles::normaliseAngle(irr::core::RADTODEG*std::atan2(centreX,centreZ)-checkAngle) < 0.1) {
-			return std::sqrt(std::pow(centreX,2) + std::pow(centreZ,2));
-		} else {
-			return 0;
-		}
-	}
-
-	irr::f32 lambda; //This is the distance from the centre of the contact
-
-	lambda = (centreX - centreZ*tan(irr::core::DEGTORAD*checkAngle))/(cos(irr::core::DEGTORAD*heading)*tan(irr::core::DEGTORAD*checkAngle) - sin(irr::core::DEGTORAD*heading));
-
-	irr::f32 distanceSqr = std::pow(lambda,2) + lambda*(2*centreX*sin(irr::core::DEGTORAD*heading) + 2*centreZ*cos(irr::core::DEGTORAD*heading)) + (std::pow(centreX,2) + std::pow(centreZ,2));
-
-	irr::f32 distance = 0;
-
-	if (distanceSqr > 0) {
-		distance = std::sqrt(distanceSqr);
-	}
-
-	return distance;
-
+    return RadarGeometry::rangeAtAngle(checkAngle, centreX, centreZ, heading);
 }
 
 irr::f32 RadarCalculation::radarNoise(irr::f32 radarNoiseLevel, irr::f32 radarSeaClutter, irr::f32 radarRainClutter, irr::f32 weather, irr::f32 radarRange,irr::f32 radarBrgDeg, irr::f32 windDirectionDeg, irr::f32 radarInclinationAngle, irr::f32 rainIntensity)

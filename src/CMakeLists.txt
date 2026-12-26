@@ -98,6 +98,7 @@ endif(NOT APPLE AND NOT WIN32)
 set(BC_CORE_SOURCES
     iprof.cpp
     AIS.cpp
+    Application.cpp
     Autopilot.cpp
     AzimuthDial.cpp
     Buoy.cpp

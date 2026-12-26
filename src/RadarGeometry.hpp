@@ -18,10 +18,38 @@
 #define __RADAR_GEOMETRY_HPP_INCLUDED__
 
 #include "irrlicht.h"
+#include "Angles.hpp"
 #include <cmath>
 
 namespace RadarGeometry
 {
+    inline irr::f32 rangeAtAngle(irr::f32 checkAngle, irr::f32 centreX, irr::f32 centreZ, irr::f32 heading)
+    {
+        // Special case: if heading and checkAngle are identical, return the centre point if it lies on the angle, and 0 if not
+        if (std::abs(Angles::normaliseAngle(checkAngle - heading)) < 0.001) {
+            if (Angles::normaliseAngle(irr::core::RADTODEG * std::atan2(centreX, centreZ) - checkAngle) < 0.1) {
+                return std::sqrt(std::pow(centreX, 2) + std::pow(centreZ, 2));
+            } else {
+                return 0;
+            }
+        }
+
+        const irr::f32 lambda =
+            (centreX - centreZ * std::tan(irr::core::DEGTORAD * checkAngle)) /
+            (std::cos(irr::core::DEGTORAD * heading) * std::tan(irr::core::DEGTORAD * checkAngle) - std::sin(irr::core::DEGTORAD * heading));
+
+        const irr::f32 distanceSqr =
+            std::pow(lambda, 2) +
+            lambda * (2 * centreX * std::sin(irr::core::DEGTORAD * heading) + 2 * centreZ * std::cos(irr::core::DEGTORAD * heading)) +
+            (std::pow(centreX, 2) + std::pow(centreZ, 2));
+
+        irr::f32 distance = 0;
+        if (distanceSqr > 0) {
+            distance = std::sqrt(distanceSqr);
+        }
+        return distance;
+    }
+
     inline bool isPointInEllipse(
         irr::f32 pointX,
         irr::f32 pointZ,

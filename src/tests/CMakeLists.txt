@@ -17,3 +17,7 @@ add_test(NAME test_radar_geometry COMMAND test_radar_geometry)
 add_executable(test_tide test_tide.cpp ../Tide.cpp)
 target_link_libraries(test_tide PRIVATE bc_common)
 add_test(NAME test_tide COMMAND test_tide)
+
+add_executable(test_stage3_golden test_stage3_golden.cpp ../Application.cpp)
+target_link_libraries(test_stage3_golden PRIVATE bc_common)
+add_test(NAME test_stage3_golden COMMAND test_stage3_golden)

@@ -170,6 +170,7 @@
   <ItemGroup>
     <ClCompile Include="..\AIS.cpp" />
     <ClCompile Include="..\Angles.cpp" />
+    <ClCompile Include="..\Application.cpp" />
     <ClCompile Include="..\Autopilot.cpp" />
     <ClCompile Include="..\AzimuthDial.cpp" />
     <ClCompile Include="..\BCTerrainSceneNode.cpp" />
@@ -233,7 +234,10 @@
   <ItemGroup>
     <ClInclude Include="..\AIS.hpp" />
     <ClInclude Include="..\Angles.hpp" />
+    <ClInclude Include="..\Application.hpp" />
     <ClInclude Include="..\Autopilot.hpp" />
+    <ClInclude Include="..\FrameState.hpp" />
+    <ClInclude Include="..\InputCommand.hpp" />
     <ClInclude Include="..\AzimuthDial.h" />
     <ClInclude Include="..\BCDynamicMeshBuffer.h" />
     <ClInclude Include="..\BCIndexBuffer.h" />

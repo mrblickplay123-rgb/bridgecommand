@@ -129,8 +129,12 @@
 		<Unit filename="AIS.hpp" />
 		<Unit filename="Angles.cpp" />
 		<Unit filename="Angles.hpp" />
+		<Unit filename="Application.cpp" />
+		<Unit filename="Application.hpp" />
 		<Unit filename="Autopilot.cpp" />
 		<Unit filename="Autopilot.hpp" />
+		<Unit filename="FrameState.hpp" />
+		<Unit filename="InputCommand.hpp" />
 		<Unit filename="AzimuthDial.cpp" />
 		<Unit filename="AzimuthDial.h" />
 		<Unit filename="BCDynamicMeshBuffer.h" />
