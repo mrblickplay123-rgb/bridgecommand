@@ -108,6 +108,27 @@ irr::core::vector3df RainModel::clampRelativeVelocity(const irr::core::vector3df
     return rel;
 }
 
+irr::f32 RainModel::normalizeIntensity(irr::f32 intensity, const RainModelParams& params)
+{
+    const irr::f32 sat = std::min(params.saturationIntensity, params.maxIntensity);
+    const irr::f32 maxScale = std::max(1.0f, params.maxEffectScale);
+    if (sat <= params.minIntensity) {
+        return 0.0f;
+    }
+    if (intensity <= params.minIntensity) {
+        return 0.0f;
+    }
+    if (intensity <= sat) {
+        return clampValue((intensity - params.minIntensity) / (sat - params.minIntensity), 0.0f, 1.0f);
+    }
+    const irr::f32 stormSpan = params.maxIntensity - sat;
+    if (stormSpan <= 0.0f) {
+        return 1.0f;
+    }
+    const irr::f32 t = clampValue((intensity - sat) / stormSpan, 0.0f, 1.0f);
+    return clampValue(1.0f + t * (maxScale - 1.0f), 1.0f, maxScale);
+}
+
 const RainModelState& RainModel::update(const RainModelInput& input)
 {
     if (input.dt <= 0.0f) {
@@ -143,13 +164,14 @@ const RainModelState& RainModel::update(const RainModelInput& input)
         prevCameraPos = input.cameraPos;
     }
 
-    const irr::f32 span = params.maxIntensity - params.minIntensity;
-    const irr::f32 norm = (span > 0.0f) ? clampValue((state.intensity - params.minIntensity) / span, 0.0f, 1.0f) : 0.0f;
+    const irr::f32 effectScale = normalizeIntensity(state.intensity, params);
+    state.effectScale = effectScale;
 
     state.active = state.intensity > params.activeThreshold;
     state.windFlowVelocity = computeWindFlowVelocity(input.windFromDeg, input.windSpeedKts, params.maxWindSpeedMps);
 
     if (!state.active) {
+        state.effectScale = 0.0f;
         state.density = 0.0f;
         state.fallSpeed = 0.0f;
         state.opacity = 0.0f;
@@ -159,10 +181,24 @@ const RainModelState& RainModel::update(const RainModelInput& input)
         return state;
     }
 
-    const irr::f32 densityNorm = std::pow(norm, 1.25f);
-    state.density = clampValue(lerpValue(params.densityMin, params.densityMax, densityNorm), 0.0f, 1.0f);
-    state.fallSpeed = std::max(0.0f, lerpValue(params.fallSpeedMin, params.fallSpeedMax, norm));
-    state.opacity = clampValue(lerpValue(params.opacityMin, params.opacityMax, norm), 0.0f, 1.0f);
+    // effectScale is 0..1 up to saturationIntensity (level 5 = former full storm),
+    // then continues to maxEffectScale (level 10) for stronger density/opacity/speed.
+    const irr::f32 maxScale = std::max(1.0f, params.maxEffectScale);
+    const irr::f32 baseScale = std::min(effectScale, 1.0f);
+    const irr::f32 stormT = (effectScale > 1.0f && maxScale > 1.0f)
+        ? clampValue((effectScale - 1.0f) / (maxScale - 1.0f), 0.0f, 1.0f)
+        : 0.0f;
+
+    const irr::f32 densityNorm = params.densityAtSaturation * std::pow(baseScale, std::max(0.1f, params.densityExponent));
+    const irr::f32 opacityNorm = std::pow(baseScale, std::max(0.1f, params.opacityExponent));
+    state.density = clampValue(lerpValue(params.densityMin, params.densityMax, clampValue(densityNorm, 0.0f, 1.0f)), 0.0f, 1.0f);
+    state.opacity = clampValue(lerpValue(params.opacityMin, params.opacityMax, opacityNorm), 0.0f, 1.0f);
+    state.fallSpeed = std::max(0.0f, lerpValue(params.fallSpeedMin, params.fallSpeedMax, baseScale));
+    if (stormT > 0.0f) {
+        state.density = lerpValue(state.density, params.densityMax, stormT);
+        state.opacity = lerpValue(state.opacity, params.opacityStormMax, stormT);
+        state.fallSpeed = lerpValue(state.fallSpeed, params.fallSpeedStormMax, stormT);
+    }
 
     state.dropVelocity = state.windFlowVelocity + irr::core::vector3df(0.0f, -state.fallSpeed, 0.0f);
     state.relativeVelocity = clampRelativeVelocity(state.dropVelocity - state.cameraVelocity, params);

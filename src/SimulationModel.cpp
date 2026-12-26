@@ -1920,10 +1920,13 @@ SimulationModel::~SimulationModel()
 
         }{ IPROF("Update lighting");
 
-        //update ambient lighting
-        light.update(scenarioTime);
+        //update ambient lighting, with a modest overcast dimming when it rains
+        //Level 5 matches the former full-storm look; levels 5..10 keep increasing dimming/fog/audio
+        //effect scale (1.0 -> maxEffectScale), the same scale used by the rain field
+        irr::f32 rainNorm = RainModel::normalizeIntensity(rainIntensity, rain.getModelParams());
+        light.update(scenarioTime, rainNorm);
         //Note that linear fog is hardcoded into the water shader, so should be changed there if we use other fog types
-        irr::f32 appliedVisibilityRange = visibilityRange;
+        irr::f32 appliedVisibilityRange = visibilityRange * (1.0f - 0.42f * rainNorm);
         // Lower bound of visibility of 0.01 Nm
         if (appliedVisibilityRange < 0.01) {
             appliedVisibilityRange = 0.01;
@@ -2017,8 +2020,19 @@ SimulationModel::~SimulationModel()
         rainCtx.cameraPos = camera.getPosition();
         rainCtx.cameraNode = camera.getSceneNode();
         rainCtx.ambientColor = light.getLightSColor();
-        rainCtx.ambientLevel = lightLevel;
+        // Light::getLightLevel() is 0..255; the rain field expects a normalised 0..1 level
+        rainCtx.ambientLevel = static_cast<irr::f32>(lightLevel) / 255.0f;
+        rainCtx.scenarioTime = scenarioTime;
+        rainCtx.hasWater = true;
+        rainCtx.waterLevelY = tideHeight;
+        rainCtx.isWaterAt = [this](irr::f32 x, irr::f32 z) {
+            return terrain.getHeight(x, z) <= tideHeight + 0.25f;
+        };
         rain.update(rainCtx);
+        if (sound) {
+            irr::f32 rainVolume = rain.getNormalizedIntensity();
+            sound->setVolumeRain(std::pow(rainVolume, 0.7f) * 0.57f);
+        }
         }{ IPROF("Update controls visualisation");
             if (isAzimuthDrive()) {
                 portEngineVisual.update(ownShip.getPortSchottel());

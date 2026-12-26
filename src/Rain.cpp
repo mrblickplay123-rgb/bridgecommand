@@ -7,7 +7,7 @@
 
      This program is distributed in the hope that it will be useful,
      but WITHOUT ANY WARRANTY; without even the implied warranty of
-     MERCHANTABILITY Or FITNESS For A PARTICULAR PURPOSE.  See the
+     MERCHANTABILITY Or FITNESS FOR A PARTICULAR PURPOSE.  See the
      GNU General Public License For more details.
 
      You should have received a copy of the GNU General Public License along
@@ -15,28 +15,12 @@
      51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA. */
 
 #include "Rain.hpp"
+
 #include <algorithm>
 #include <cmath>
 
 namespace
 {
-    const irr::u32 kMaxDrops = 10000;
-
-    // Box half-extents around camera (meters): 8 x 4 x 8 m volume
-    const irr::f32 kVolumeHalfX = 4.0f;
-    const irr::f32 kVolumeHalfY = 2.0f;
-    const irr::f32 kVolumeHalfZ = 4.0f;
-
-    const irr::f32 kNearFadeStart = 1.4f;
-    const irr::f32 kNearFadeEnd = 3.5f;
-    const irr::f32 kFarFadeStart = 16.0f;
-    const irr::f32 kFarFadeEnd = 24.0f;
-
-    // Anti-flicker width and depth alpha tuning
-    const irr::f32 kBaseWidthNear = 0.022f;
-    const irr::f32 kBaseWidthFar = 0.062f;
-    const irr::f32 kActivationFadeWidth = 0.08f;
-
     const irr::f32 kPi = 3.14159265358979323846f;
 
     irr::f32 clampF(irr::f32 v, irr::f32 lo, irr::f32 hi)
@@ -55,33 +39,6 @@ namespace
         const irr::f32 t = clampF((x - edge0) / denom, 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
     }
-
-    irr::f32 wrapCoord(irr::f32 value, irr::f32 center, irr::f32 halfExtent)
-    {
-        const irr::f32 span = halfExtent * 2.0f;
-        irr::f32 rel = value - (center - halfExtent);
-        rel = std::fmod(rel, span);
-        if (rel < 0.0f) {
-            rel += span;
-        }
-        return (center - halfExtent) + rel;
-    }
-
-    // Deterministic xorshift32 PRNG (platform-independent)
-    irr::u32 nextRand(irr::u32& state)
-    {
-        irr::u32 x = state;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        state = x;
-        return x;
-    }
-
-    irr::f32 nextRand01(irr::u32& state)
-    {
-        return static_cast<irr::f32>(nextRand(state) & 0x00FFFFFFu) / static_cast<irr::f32>(0x01000000u);
-    }
 }
 
 class Rain::RainSceneNode : public irr::scene::ISceneNode
@@ -98,7 +55,7 @@ public:
 
     void OnRegisterSceneNode() override
     {
-        if (IsVisible && owner && owner->activeDropCount > 0) {
+        if (IsVisible && owner && (owner->activeDropCount > 0 || owner->activeSplashCount > 0)) {
             irr::scene::ICameraSceneNode* activeCam = SceneManager->getActiveCamera();
             if (owner->allowedCamera == 0 || activeCam == owner->allowedCamera) {
                 SceneManager->registerNodeForRendering(this, irr::scene::ESNRP_TRANSPARENT);
@@ -109,7 +66,7 @@ public:
 
     void render() override
     {
-        if (!owner || owner->activeDropCount == 0) {
+        if (!owner || (owner->activeDropCount == 0 && owner->activeSplashCount == 0)) {
             return;
         }
         irr::scene::ICameraSceneNode* activeCam = SceneManager->getActiveCamera();
@@ -122,17 +79,33 @@ public:
             return;
         }
 
-        driver->setMaterial(owner->material);
         driver->setTransform(irr::video::ETS_WORLD, irr::core::IdentityMatrix);
-        driver->drawVertexPrimitiveList(
-            owner->vertices.data(),
-            owner->activeDropCount * 4,
-            owner->indices.data(),
-            owner->activeDropCount * 2,
-            irr::video::EVT_STANDARD,
-            irr::scene::EPT_TRIANGLES,
-            irr::video::EIT_16BIT
-        );
+
+        if (owner->activeSplashCount > 0 && !owner->field.getSplashVertices().empty()) {
+            driver->setMaterial(owner->splashMaterial);
+            driver->drawVertexPrimitiveList(
+                owner->field.getSplashVertices().data(),
+                owner->activeSplashCount * 4,
+                owner->field.getSplashIndices().data(),
+                owner->activeSplashCount * 2,
+                irr::video::EVT_STANDARD,
+                irr::scene::EPT_TRIANGLES,
+                irr::video::EIT_16BIT
+            );
+        }
+
+        if (owner->activeDropCount > 0 && !owner->field.getRainVertices().empty()) {
+            driver->setMaterial(owner->material);
+            driver->drawVertexPrimitiveList(
+                owner->field.getRainVertices().data(),
+                owner->activeDropCount * 4,
+                owner->field.getRainIndices().data(),
+                owner->activeDropCount * 2,
+                irr::video::EVT_STANDARD,
+                irr::scene::EPT_TRIANGLES,
+                irr::video::EIT_32BIT
+            );
+        }
     }
 
     const irr::core::aabbox3d<irr::f32>& getBoundingBox() const override
@@ -157,13 +130,16 @@ private:
 
 Rain::Rain()
     : model()
+    , field()
     , rainIntensity(0.0f)
     , activeDropCount(0)
-    , initializedParticles(false)
+    , activeSplashCount(0)
+    , device(0)
     , parent(0)
     , allowedCamera(0)
     , sceneNode(0)
     , streakTexture(0)
+    , splashTexture(0)
 {
 }
 
@@ -176,13 +152,14 @@ Rain::~Rain()
     }
 }
 
-void Rain::load(irr::scene::ISceneManager* smgr, irr::scene::ISceneNode* parent, irr::IrrlichtDevice* /*dev*/)
+void Rain::load(irr::scene::ISceneManager* smgr, irr::scene::ISceneNode* parent, irr::IrrlichtDevice* dev)
 {
+    this->device = dev;
     this->parent = parent;
     this->allowedCamera = parent;
     this->rainIntensity = 0.0f;
     this->activeDropCount = 0;
-    this->initializedParticles = false;
+    this->activeSplashCount = 0;
 
     model.reset();
 
@@ -192,54 +169,46 @@ void Rain::load(irr::scene::ISceneManager* smgr, irr::scene::ISceneNode* parent,
         sceneNode = 0;
     }
 
+    RainFieldParams fieldParams;
+    if (device && device->getTimer()) {
+        fieldParams.seed = 0x51A7C0DEu ^ device->getTimer()->getRealTime();
+        if (fieldParams.seed == 0u) {
+            fieldParams.seed = 0x51A7C0DEu;
+        }
+    }
+    field = RainField(fieldParams);
+
     irr::video::IVideoDriver* driver = smgr->getVideoDriver();
     createStreakTexture(driver);
+    createSplashTexture(driver);
 
-    // Pre-allocate particle pool, vertex buffer, and static quad index buffer (zero per-frame allocations)
-    drops.resize(kMaxDrops);
-    vertices.resize(kMaxDrops * 4);
-    indices.resize(kMaxDrops * 6);
+    setupMaterial(material, streakTexture);
+    splashMaterial = material;
+    splashMaterial.TextureLayer[0].Texture = splashTexture;
 
-    for (irr::u32 i = 0; i < kMaxDrops; ++i) {
-        const irr::u16 vBase = static_cast<irr::u16>(i * 4);
-        const irr::u32 iBase = i * 6;
-        indices[iBase + 0] = vBase + 0;
-        indices[iBase + 1] = vBase + 1;
-        indices[iBase + 2] = vBase + 2;
-        indices[iBase + 3] = vBase + 0;
-        indices[iBase + 4] = vBase + 2;
-        indices[iBase + 5] = vBase + 3;
+    sceneNode = new RainSceneNode(this, smgr);
+    sceneNode->setVisible(true);
+}
 
-        // Initialize constant UVs for each quad
-        vertices[vBase + 0].TCoords.set(0.0f, 0.0f);
-        vertices[vBase + 1].TCoords.set(1.0f, 0.0f);
-        vertices[vBase + 2].TCoords.set(1.0f, 1.0f);
-        vertices[vBase + 3].TCoords.set(0.0f, 1.0f);
-    }
-
-    const irr::core::vector3df initialPos = parent ? parent->getPosition() : irr::core::vector3df(0.0f, 0.0f, 0.0f);
-    initParticles(initialPos);
-
-    material = irr::video::SMaterial();
-    material.MaterialType = irr::video::EMT_ONETEXTURE_BLEND;
-    material.MaterialTypeParam = irr::video::pack_textureBlendFunc(
+void Rain::setupMaterial(irr::video::SMaterial& mat, irr::video::ITexture* texture) const
+{
+    mat = irr::video::SMaterial();
+    mat.MaterialType = irr::video::EMT_ONETEXTURE_BLEND;
+    mat.MaterialTypeParam = irr::video::pack_textureBlendFunc(
         irr::video::EBF_SRC_ALPHA,
         irr::video::EBF_ONE_MINUS_SRC_ALPHA,
         irr::video::EMFN_MODULATE_1X,
         irr::video::EAS_TEXTURE | irr::video::EAS_VERTEX_COLOR
     );
-    material.Lighting = false;
-    material.ZBuffer = irr::video::ECFN_LESSEQUAL;
-    material.ZWriteEnable = irr::video::EZW_OFF;
-    material.BackfaceCulling = false;
-    material.FogEnable = true;
-    material.TextureLayer[0].Texture = streakTexture;
-    material.TextureLayer[0].TextureWrapU = irr::video::ETC_CLAMP_TO_EDGE;
-    material.TextureLayer[0].TextureWrapV = irr::video::ETC_CLAMP_TO_EDGE;
-    material.TextureLayer[0].BilinearFilter = true;
-
-    sceneNode = new RainSceneNode(this, smgr);
-    sceneNode->setVisible(true);
+    mat.Lighting = false;
+    mat.ZBuffer = irr::video::ECFN_LESSEQUAL;
+    mat.ZWriteEnable = irr::video::EZW_OFF;
+    mat.BackfaceCulling = false;
+    mat.FogEnable = true;
+    mat.TextureLayer[0].Texture = texture;
+    mat.TextureLayer[0].TextureWrapU = irr::video::ETC_CLAMP_TO_EDGE;
+    mat.TextureLayer[0].TextureWrapV = irr::video::ETC_CLAMP_TO_EDGE;
+    mat.TextureLayer[0].BilinearFilter = true;
 }
 
 void Rain::createStreakTexture(irr::video::IVideoDriver* driver)
@@ -248,7 +217,6 @@ void Rain::createStreakTexture(irr::video::IVideoDriver* driver)
         return;
     }
 
-    // Reuse if already created on scene reload
     streakTexture = driver->findTexture("rain_streak_procedural");
     if (streakTexture) {
         return;
@@ -263,14 +231,13 @@ void Rain::createStreakTexture(irr::video::IVideoDriver* driver)
 
     for (irr::u32 y = 0; y < texH; ++y) {
         const irr::f32 v = (static_cast<irr::f32>(y) + 0.5f) / static_cast<irr::f32>(texH);
-        // Tapered streak: soft top entry, stronger head near bottom, smooth tail fade
         const irr::f32 vFadeIn = smoothstep(0.0f, 0.25f, v);
         const irr::f32 vFadeOut = 1.0f - smoothstep(0.75f, 1.0f, v);
         const irr::f32 vAlpha = vFadeIn * vFadeOut * (0.45f + 0.55f * v);
 
         for (irr::u32 x = 0; x < texW; ++x) {
             const irr::f32 u = (static_cast<irr::f32>(x) + 0.5f) / static_cast<irr::f32>(texW);
-            const irr::f32 dx = (u - 0.5f) * 2.0f; // [-1, 1]
+            const irr::f32 dx = (u - 0.5f) * 2.0f;
             const irr::f32 hAlpha = (std::fabs(dx) < 1.0f) ? (0.5f * (1.0f + std::cos(dx * kPi))) : 0.0f;
             const irr::f32 a = clampF(hAlpha * vAlpha, 0.0f, 1.0f);
             const irr::u32 alphaByte = static_cast<irr::u32>(a * 255.0f + 0.5f);
@@ -282,32 +249,39 @@ void Rain::createStreakTexture(irr::video::IVideoDriver* driver)
     img->drop();
 }
 
-void Rain::initParticles(const irr::core::vector3df& center)
+void Rain::createSplashTexture(irr::video::IVideoDriver* driver)
 {
-    irr::u32 rng = 0x51A7C0DEu;
-    for (irr::u32 i = 0; i < kMaxDrops; ++i) {
-        Drop& d = drops[i];
-        d.pos.X = center.X + (nextRand01(rng) * 2.0f - 1.0f) * kVolumeHalfX;
-        d.pos.Y = center.Y + (nextRand01(rng) * 2.0f - 1.0f) * kVolumeHalfY;
-        d.pos.Z = center.Z + (nextRand01(rng) * 2.0f - 1.0f) * kVolumeHalfZ;
-
-        // Stratified threshold with small jitter for smooth density ramp without stepping
-        const irr::f32 base = static_cast<irr::f32>(i) / static_cast<irr::f32>(kMaxDrops);
-        const irr::f32 jitter = (nextRand01(rng) - 0.5f) * (1.0f / static_cast<irr::f32>(kMaxDrops));
-        d.threshold = clampF(base + jitter, 0.0f, 0.9999f);
-
-        d.speedScale = 0.85f + nextRand01(rng) * 0.30f;
-        d.sizeScale = 0.80f + nextRand01(rng) * 0.45f;
-        d.alphaScale = 0.65f + nextRand01(rng) * 0.35f;
+    if (!driver) {
+        return;
     }
-    initializedParticles = true;
-}
 
-void Rain::wrapDropToVolume(Drop& drop, const irr::core::vector3df& center) const
-{
-    drop.pos.X = wrapCoord(drop.pos.X, center.X, kVolumeHalfX);
-    drop.pos.Y = wrapCoord(drop.pos.Y, center.Y, kVolumeHalfY);
-    drop.pos.Z = wrapCoord(drop.pos.Z, center.Z, kVolumeHalfZ);
+    splashTexture = driver->findTexture("rain_splash_procedural");
+    if (splashTexture) {
+        return;
+    }
+
+    const irr::u32 texSize = 64;
+    irr::video::IImage* img = driver->createImage(irr::video::ECF_A8R8G8B8, irr::core::dimension2d<irr::u32>(texSize, texSize));
+    if (!img) {
+        return;
+    }
+
+    for (irr::u32 y = 0; y < texSize; ++y) {
+        const irr::f32 ny = ((static_cast<irr::f32>(y) + 0.5f) / static_cast<irr::f32>(texSize)) * 2.0f - 1.0f;
+        for (irr::u32 x = 0; x < texSize; ++x) {
+            const irr::f32 nx = ((static_cast<irr::f32>(x) + 0.5f) / static_cast<irr::f32>(texSize)) * 2.0f - 1.0f;
+            const irr::f32 r = std::sqrt(nx * nx + ny * ny);
+            const irr::f32 ring = std::exp(-((r - 0.62f) * (r - 0.62f)) / (2.0f * 0.10f * 0.10f));
+            const irr::f32 inner = 0.35f * std::exp(-((r - 0.30f) * (r - 0.30f)) / (2.0f * 0.08f * 0.08f));
+            const irr::f32 edgeFade = 1.0f - smoothstep(0.86f, 1.0f, r);
+            const irr::f32 a = clampF((ring + inner) * edgeFade, 0.0f, 1.0f);
+            const irr::u32 alphaByte = static_cast<irr::u32>(a * 255.0f + 0.5f);
+            img->setPixel(x, y, irr::video::SColor(alphaByte, 255, 255, 255));
+        }
+    }
+
+    splashTexture = driver->addTexture("rain_splash_procedural", img);
+    img->drop();
 }
 
 void Rain::setIntensity(irr::f32 intensity)
@@ -325,11 +299,7 @@ void Rain::setVisible(bool visible)
 void Rain::applyOffset(irr::f32 dx, irr::f32 dy, irr::f32 dz)
 {
     model.applyCameraOffset(dx, dy, dz);
-    for (irr::u32 i = 0; i < kMaxDrops; ++i) {
-        drops[i].pos.X += dx;
-        drops[i].pos.Y += dy;
-        drops[i].pos.Z += dz;
-    }
+    field.applyOffset(dx, dy, dz);
 }
 
 void Rain::update(const RainUpdateContext& ctx)
@@ -337,10 +307,6 @@ void Rain::update(const RainUpdateContext& ctx)
     rainIntensity = clampF(ctx.targetIntensity, 0.0f, 10.0f);
     if (ctx.cameraNode) {
         allowedCamera = ctx.cameraNode;
-    }
-
-    if (!initializedParticles) {
-        initParticles(ctx.cameraPos);
     }
 
     RainModelInput input;
@@ -352,15 +318,8 @@ void Rain::update(const RainUpdateContext& ctx)
 
     const RainModelState& state = model.update(input);
 
-    if (!state.active || state.density <= 0.0f || state.opacity <= 0.0f) {
-        activeDropCount = 0;
-        return;
-    }
-
-    const RainModelParams& params = model.getParams();
-
-    // Determine fallback camera up vector if a drop moves nearly along the view ray
     irr::core::vector3df camUp(0.0f, 1.0f, 0.0f);
+    irr::f32 pixelsPerRadian = 1800.0f;
     if (allowedCamera && allowedCamera->getType() == irr::scene::ESNT_CAMERA) {
         irr::scene::ICameraSceneNode* cam = static_cast<irr::scene::ICameraSceneNode*>(allowedCamera);
         if (cam) {
@@ -370,122 +329,35 @@ void Rain::update(const RainUpdateContext& ctx)
             } else {
                 camUp.set(0.0f, 1.0f, 0.0f);
             }
-        }
-    }
-
-    // Ambient scene lighting color (keeps night rain dark and never self-luminous)
-    const irr::f32 ambScale = clampF(0.12f + 0.88f * ctx.ambientLevel, 0.12f, 1.0f);
-    const irr::u32 rByte = static_cast<irr::u32>(clampF(ctx.ambientColor.getRed() * ambScale, 0.0f, 255.0f));
-    const irr::u32 gByte = static_cast<irr::u32>(clampF(ctx.ambientColor.getGreen() * ambScale, 0.0f, 255.0f));
-    const irr::u32 bByte = static_cast<irr::u32>(clampF(ctx.ambientColor.getBlue() * ambScale, 0.0f, 255.0f));
-
-    const bool advance = (ctx.dt > 0.0f);
-    const irr::core::vector3df baseDropVel = state.dropVelocity;
-    const irr::core::vector3df camVel = state.cameraVelocity;
-
-    irr::u32 written = 0;
-
-    for (irr::u32 i = 0; i < kMaxDrops; ++i) {
-        Drop& d = drops[i];
-
-        // Advance in world space when not paused, and wrap into volume around camera
-        if (advance) {
-            d.pos += baseDropVel * (d.speedScale * ctx.dt);
-        }
-        wrapDropToVolume(d, ctx.cameraPos);
-
-        // Smooth individual activation based on density
-        if (state.density <= d.threshold) {
-            continue;
-        }
-        const irr::f32 activationFade = clampF((state.density - d.threshold) / kActivationFadeWidth, 0.0f, 1.0f);
-
-        const irr::core::vector3df toDrop = d.pos - ctx.cameraPos;
-        const irr::f32 distSq = toDrop.getLengthSQ();
-        if (distSq < (kNearFadeStart * kNearFadeStart) || distSq > (kFarFadeEnd * kFarFadeEnd)) {
-            continue;
-        }
-        const irr::f32 dist = std::sqrt(distSq);
-
-        const irr::f32 nearFade = smoothstep(kNearFadeStart, kNearFadeEnd, dist);
-        const irr::f32 farFade = 1.0f - smoothstep(kFarFadeStart, kFarFadeEnd, dist);
-        const irr::f32 volumeFade = nearFade * farFade;
-        if (volumeFade <= 0.005f) {
-            continue;
-        }
-
-        const irr::core::vector3df viewDir = toDrop * (1.0f / dist);
-
-        // Per-drop relative velocity with storm/speed clamping
-        const irr::core::vector3df rawRel = baseDropVel * d.speedScale - camVel;
-        const irr::core::vector3df relVel = RainModel::clampRelativeVelocity(rawRel, params);
-        const irr::f32 relLen = relVel.getLength();
-        if (relLen < 1e-4f) {
-            continue;
-        }
-
-        // Project relative velocity onto the plane perpendicular to view ray
-        const irr::core::vector3df proj = relVel - viewDir * relVel.dotProduct(viewDir);
-        const irr::f32 projLen = proj.getLength();
-
-        // Foreshortening factor: fade & shorten drops moving nearly along view axis
-        const irr::f32 sinTheta = clampF(projLen / relLen, 0.0f, 1.0f);
-        const irr::f32 foreshortenFade = smoothstep(0.08f, 0.35f, sinTheta);
-        if (foreshortenFade <= 0.005f) {
-            continue;
-        }
-
-        irr::core::vector3df axisAlong = (projLen > 1e-4f) ? (proj * (1.0f / projLen)) : camUp;
-        irr::core::vector3df axisRight = axisAlong.crossProduct(viewDir);
-        const irr::f32 rightLen = axisRight.getLength();
-        if (rightLen < 1e-4f) {
-            axisRight = camUp.crossProduct(viewDir);
-            if (axisRight.getLengthSQ() < 1e-6f) {
-                continue;
+            const irr::f32 fov = cam->getFOV();
+            irr::u32 screenHeight = 1080;
+            if (device && device->getVideoDriver()) {
+                screenHeight = device->getVideoDriver()->getScreenSize().Height;
+            }
+            if (fov > 0.05f && screenHeight > 0) {
+                pixelsPerRadian = static_cast<irr::f32>(screenHeight) / fov;
             }
         }
-        axisRight.normalize();
-
-        // Length proportional to projected relative speed * exposure, clamped
-        const irr::f32 halfLen = 0.5f * clampF(
-            projLen * params.exposureTime,
-            params.minStreakLength,
-            params.maxStreakLength
-        ) * d.sizeScale * (0.35f + 0.65f * sinTheta);
-
-        // Depth-linked width & alpha (near drops softer & wider, far drops thinner & paler without subpixel flicker)
-        const irr::f32 depthNorm = clampF((dist - kNearFadeStart) / (kFarFadeEnd - kNearFadeStart), 0.0f, 1.0f);
-        const irr::f32 halfWidth = 0.5f * (kBaseWidthNear + (kBaseWidthFar - kBaseWidthNear) * depthNorm) * d.sizeScale;
-        const irr::f32 depthAlpha = 0.72f + 0.28f * (1.0f - depthNorm);
-
-        const irr::f32 finalAlpha = clampF(
-            state.opacity * activationFade * volumeFade * foreshortenFade * depthAlpha * d.alphaScale,
-            0.0f,
-            1.0f
-        );
-        const irr::u32 aByte = static_cast<irr::u32>(finalAlpha * 255.0f + 0.5f);
-        if (aByte == 0) {
-            continue;
-        }
-
-        const irr::video::SColor vertColor(aByte, rByte, gByte, bByte);
-
-        const irr::core::vector3df alongVec = axisAlong * halfLen;
-        const irr::core::vector3df rightVec = axisRight * halfWidth;
-
-        const irr::u32 vBase = written * 4;
-        vertices[vBase + 0].Pos = d.pos - alongVec - rightVec;
-        vertices[vBase + 1].Pos = d.pos - alongVec + rightVec;
-        vertices[vBase + 2].Pos = d.pos + alongVec + rightVec;
-        vertices[vBase + 3].Pos = d.pos + alongVec - rightVec;
-
-        vertices[vBase + 0].Color = vertColor;
-        vertices[vBase + 1].Color = vertColor;
-        vertices[vBase + 2].Color = vertColor;
-        vertices[vBase + 3].Color = vertColor;
-
-        ++written;
     }
 
-    activeDropCount = written;
+    RainFieldInput fieldInput;
+    fieldInput.dt = ctx.dt;
+    fieldInput.time = ctx.scenarioTime;
+    fieldInput.density = state.density;
+    fieldInput.opacity = state.opacity;
+    fieldInput.intensityScale = state.effectScale;
+    fieldInput.dropVelocity = state.dropVelocity;
+    fieldInput.cameraVelocity = state.cameraVelocity;
+    fieldInput.cameraPos = ctx.cameraPos;
+    fieldInput.cameraUp = camUp;
+    fieldInput.pixelsPerRadian = pixelsPerRadian;
+    fieldInput.ambientColor = ctx.ambientColor;
+    fieldInput.ambientLevel = ctx.ambientLevel;
+    fieldInput.hasWater = ctx.hasWater;
+    fieldInput.waterLevelY = ctx.waterLevelY;
+    fieldInput.isWaterAt = ctx.isWaterAt;
+
+    field.update(fieldInput, model.getParams());
+    activeDropCount = field.getActiveDropCount();
+    activeSplashCount = field.getActiveSplashCount();
 }

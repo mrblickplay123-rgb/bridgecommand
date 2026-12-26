@@ -61,8 +61,8 @@ static void testBoundsZeroAndTen()
     check(s10.active, "intensity 10 -> active");
     check(approx(s10.intensity, 10.0f, 1e-2f), "intensity clamped to 10");
     check(approx(s10.density, 1.0f, 1e-2f), "intensity 10 -> density ~1");
-    check(s10.fallSpeed > 8.5f && s10.fallSpeed <= 9.01f, "intensity 10 -> fallSpeed ~9 m/s");
-    check(s10.opacity > 0.0f && s10.opacity <= 1.0f, "intensity 10 -> valid opacity");
+    check(s10.fallSpeed > 16.5f && s10.fallSpeed <= 17.26f, "intensity 10 -> fallSpeed ~17.25 m/s");
+    check(s10.opacity > 0.95f && s10.opacity <= 1.0f, "intensity 10 -> full storm opacity");
     check(s10.streakLength >= model.getParams().minStreakLength &&
           s10.streakLength <= model.getParams().maxStreakLength,
           "intensity 10 -> streakLength within bounds");
@@ -298,10 +298,77 @@ static void testContinuityLowAndHigh()
 
     const RainModelState& low = lowModel.getState();
     const RainModelState& high = highModel.getState();
-    check(low.active && low.density > 0.02f && low.density < 0.12f,
+    check(low.active && low.density > 0.05f && low.density < 0.20f,
           "intensity 0.5 -> active and sparse");
-    check(high.active && high.density > 0.98f && high.opacity < 0.8f,
-          "intensity 10.0 -> dense without whiteout");
+    check(high.active && high.density > 0.98f && high.opacity > 0.85f && high.opacity <= 1.0f,
+          "intensity 10.0 -> maximum storm density and opacity");
+}
+
+static void testSaturationAroundFive()
+{
+    const RainModelParams defaultParams;
+    check(approx(RainModel::normalizeIntensity(0.0f, defaultParams), 0.0f),
+          "level 0 -> normalized 0");
+    check(approx(RainModel::normalizeIntensity(2.5f, defaultParams), 0.5f),
+          "level 2.5 -> normalized 0.5");
+    check(approx(RainModel::normalizeIntensity(5.0f, defaultParams), 1.0f),
+          "level 5 -> normalized 1 (former full storm)");
+    check(approx(RainModel::normalizeIntensity(7.5f, defaultParams), 1.25f),
+          "level 7.5 -> normalized 1.25 (keeps growing)");
+    check(approx(RainModel::normalizeIntensity(10.0f, defaultParams), 1.5f),
+          "level 10 -> normalized 1.5 (max storm growth)");
+
+    RainModel atFive;
+    RainModel atTen;
+    RainModelInput in;
+    in.dt = 0.5f;
+    in.targetIntensity = 5.0f;
+    for (int i = 0; i < 40; ++i) {
+        atFive.update(in);
+    }
+    in.targetIntensity = 10.0f;
+    for (int i = 0; i < 40; ++i) {
+        atTen.update(in);
+    }
+
+    const RainModelState& s5 = atFive.getState();
+    const RainModelState& s10 = atTen.getState();
+    check(approx(s5.effectScale, 1.0f) && approx(s10.effectScale, 1.5f),
+          "effect scale follows normalized intensity 1.0 -> 1.5");
+    check(approx(s5.density, 0.6667f, 0.01f),
+          "level 5 activates 15k of 22.5k drops (1.5x previous count)");
+    check(approx(s5.opacity, 1.0f, 0.01f),
+          "level 5 reaches full alpha after the 1.5x opacity boost");
+    check(approx(s5.fallSpeed, 13.5f, 0.01f),
+          "level 5 matches 1.5x former max fall speed");
+    check(s10.density > s5.density + 0.30f && approx(s10.density, 1.0f, 0.01f),
+          "level 10 increases density to all 22.5k drops");
+    check(s10.opacity >= s5.opacity - 1e-4f && approx(s10.opacity, 1.0f, 0.01f),
+          "level 10 keeps maximum opacity");
+    check(s10.fallSpeed > s5.fallSpeed && approx(s10.fallSpeed, 17.25f, 0.01f),
+          "level 10 increases fall speed beyond level 5");
+}
+
+static void testMidIntensityVisibility()
+{
+    RainModel model;
+    RainModelInput in;
+    in.dt = 0.5f;
+    in.targetIntensity = 5.0f;
+    for (int i = 0; i < 40; ++i) {
+        model.update(in);
+    }
+    const RainModelState& mid = model.getState();
+    check(mid.density > 0.50f, "mid intensity keeps at least half the drops eligible");
+    check(mid.opacity > 0.45f, "mid intensity has readable streak opacity");
+
+    in.targetIntensity = 3.0f;
+    for (int i = 0; i < 40; ++i) {
+        model.update(in);
+    }
+    const RainModelState& lowMid = model.getState();
+    check(lowMid.density > 0.30f, "low-mid intensity still has substantial drop density");
+    check(lowMid.opacity > 0.35f, "low-mid intensity remains visible");
 }
 
 int main()
@@ -317,6 +384,8 @@ int main()
     testMovingShip15KtsNoWind();
     testExtremeStormClamping();
     testContinuityLowAndHigh();
+    testMidIntensityVisibility();
+    testSaturationAroundFive();
 
     if (g_failures > 0) {
         std::cerr << "test_rain_model: " << g_failures << " failure(s)\n";

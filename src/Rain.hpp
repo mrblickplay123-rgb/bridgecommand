@@ -17,9 +17,10 @@
 #ifndef __RAIN_HPP_INCLUDED__
 #define __RAIN_HPP_INCLUDED__
 
+#include "RainField.hpp"
 #include "RainModel.hpp"
 #include "irrlicht.h"
-#include <vector>
+#include <functional>
 
 struct RainUpdateContext
 {
@@ -30,7 +31,11 @@ struct RainUpdateContext
     irr::core::vector3df cameraPos = irr::core::vector3df(0.0f, 0.0f, 0.0f);
     irr::scene::ISceneNode* cameraNode = 0;
     irr::video::SColor ambientColor = irr::video::SColor(255, 255, 255, 255);
-    irr::f32 ambientLevel = 1.0f;
+    irr::f32 ambientLevel = 1.0f; // normalised 0..1
+    irr::f32 scenarioTime = 0.0f; // seconds, drives gust/turbulence field
+    bool hasWater = false;
+    irr::f32 waterLevelY = 0.0f;
+    std::function<bool(irr::f32, irr::f32)> isWaterAt;
 };
 
 class Rain
@@ -46,38 +51,34 @@ public:
     void applyOffset(irr::f32 dx, irr::f32 dy, irr::f32 dz);
 
     irr::u32 getActiveDropCount() const { return activeDropCount; }
+    irr::u32 getActiveSplashCount() const { return activeSplashCount; }
+    irr::f32 getCurrentIntensity() const { return model.getState().intensity; }
+    irr::f32 getNormalizedIntensity() const { return RainModel::normalizeIntensity(model.getState().intensity, model.getParams()); }
     const RainModelState& getModelState() const { return model.getState(); }
+    const RainModelParams& getModelParams() const { return model.getParams(); }
+    const RainField& getField() const { return field; }
 
 private:
-    struct Drop
-    {
-        irr::core::vector3df pos;
-        irr::f32 threshold; // [0, 1) individual activation threshold
-        irr::f32 speedScale;
-        irr::f32 sizeScale;
-        irr::f32 alphaScale;
-    };
-
     class RainSceneNode;
 
-    void initParticles(const irr::core::vector3df& center);
     void createStreakTexture(irr::video::IVideoDriver* driver);
-    void wrapDropToVolume(Drop& drop, const irr::core::vector3df& center) const;
+    void createSplashTexture(irr::video::IVideoDriver* driver);
+    void setupMaterial(irr::video::SMaterial& mat, irr::video::ITexture* texture) const;
 
     RainModel model;
+    RainField field;
     irr::f32 rainIntensity;
     irr::u32 activeDropCount;
-    bool initializedParticles;
+    irr::u32 activeSplashCount;
 
+    irr::IrrlichtDevice* device;
     irr::scene::ISceneNode* parent;
     irr::scene::ISceneNode* allowedCamera;
     RainSceneNode* sceneNode;
     irr::video::ITexture* streakTexture;
+    irr::video::ITexture* splashTexture;
     irr::video::SMaterial material;
-
-    std::vector<Drop> drops;
-    std::vector<irr::video::S3DVertex> vertices;
-    std::vector<irr::u16> indices;
+    irr::video::SMaterial splashMaterial;
 };
 
 #endif

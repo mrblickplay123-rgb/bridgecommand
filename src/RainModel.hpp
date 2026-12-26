@@ -23,29 +23,36 @@ struct RainModelParams
 {
     irr::f32 minIntensity = 0.0f;
     irr::f32 maxIntensity = 10.0f;
+    irr::f32 saturationIntensity = 5.0f; // former full-strength reference (effect scale 1.0)
+    irr::f32 maxEffectScale = 1.5f; // level 10 continues increasing visual/weather strength up to 1.5x
     irr::f32 intensityTimeConstant = 0.75f; // seconds (0.5 - 1.0 s)
     irr::f32 activeThreshold = 1e-4f;
 
     // Terminal fall speed range (m/s)
     irr::f32 fallSpeedMin = 0.0f;
-    irr::f32 fallSpeedMax = 9.0f;
+    irr::f32 fallSpeedMax = 13.5f; // 1.5x former 9 m/s at saturationIntensity
+    irr::f32 fallSpeedStormMax = 17.25f; // 1.5x former 11.5 m/s at maxIntensity
 
     // Normalized density range (0..1)
     irr::f32 densityMin = 0.0f;
     irr::f32 densityMax = 1.0f;
+    irr::f32 densityAtSaturation = 0.6667f; // 15k of the 22.5k pool at level 5; all 22.5k at level 10
+    irr::f32 densityExponent = 0.85f; // <1 lifts sparse/drizzle levels into view
 
     // Streak opacity range (0..1)
     irr::f32 opacityMin = 0.0f;
-    irr::f32 opacityMax = 0.78f;
+    irr::f32 opacityMax = 1.0f; // 1.5x former 0.78, clamped at full alpha, reached at saturationIntensity
+    irr::f32 opacityStormMax = 1.0f; // absolute max at maxIntensity (already full alpha)
+    irr::f32 opacityExponent = 0.40f; // lifts low/mid opacity toward the 1.5x visual boost
 
     // Streak length = |relativeVelocity| * exposureTime, clamped
-    irr::f32 exposureTime = 0.055f; // seconds
-    irr::f32 minStreakLength = 0.08f; // meters
-    irr::f32 maxStreakLength = 1.8f; // meters
+    irr::f32 exposureTime = 0.045f; // 1.5x former 0.030 s
+    irr::f32 minStreakLength = 0.075f; // meters, 1.5x former 0.05
+    irr::f32 maxStreakLength = 1.8f; // meters, 1.5x former 1.2
 
     // Extreme storm + ship speed clamping for visually plausible tilt/speed
-    irr::f32 maxWindSpeedMps = 35.0f; // m/s (~68 kts)
-    irr::f32 maxRelativeSpeedMps = 40.0f; // m/s
+    irr::f32 maxWindSpeedMps = 52.5f; // m/s (~102 kts), 1.5x former 35
+    irr::f32 maxRelativeSpeedMps = 60.0f; // m/s, 1.5x former 40
     irr::f32 maxTiltRatio = 3.0f; // max |horizontal| / |vertical| ratio when falling
 
     // Camera velocity smoothing and jump reset (e.g. 1000 m normalization, teleport)
@@ -65,6 +72,7 @@ struct RainModelInput
 struct RainModelState
 {
     irr::f32 intensity = 0.0f; // smoothed 0..10
+    irr::f32 effectScale = 0.0f; // 0..maxEffectScale: 1.0 at level 5, up to 1.5 at level 10
     irr::f32 density = 0.0f; // 0..1
     irr::f32 fallSpeed = 0.0f; // m/s (positive downward magnitude)
     irr::core::vector3df windFlowVelocity = irr::core::vector3df(0.0f, 0.0f, 0.0f); // m/s
@@ -88,8 +96,9 @@ public:
     const RainModelState& getState() const { return state; }
     const RainModelParams& getParams() const { return params; }
 
-    static irr::core::vector3df computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts, irr::f32 maxWindSpeedMps = 35.0f);
+    static irr::core::vector3df computeWindFlowVelocity(irr::f32 windFromDeg, irr::f32 windSpeedKts, irr::f32 maxWindSpeedMps = 52.5f);
     static irr::core::vector3df clampRelativeVelocity(const irr::core::vector3df& rawRelVel, const RainModelParams& params);
+    static irr::f32 normalizeIntensity(irr::f32 intensity, const RainModelParams& params);
 
 private:
     RainModelParams params;

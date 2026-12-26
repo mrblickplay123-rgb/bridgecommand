@@ -41,10 +41,12 @@ public:
 	void setVolumeEngine(float vol);
 	void setVolumeHorn(float vol);
 	void setVolumeAlarm(float vol);
+	void setVolumeRain(float vol);
 	float getVolumeWave() const;
 	float getVolumeEngine() const;
 	float getVolumeHorn() const;
 	float getVolumeAlarm() const;
+	float getVolumeRain() const;
 
 #ifdef WITH_SOUND
 private:
@@ -59,12 +61,17 @@ private:
 		SF_INFO      infoEngine;
 		SF_INFO      infoHorn;
 		SF_INFO      infoAlarm;
+		std::vector<float> engineBuffer;
+		std::vector<float> waveBuffer;
+		std::vector<float> hornBuffer;
+		std::vector<float> alarmBuffer;
 	} callback_data_s;
 
 	static float hornVolume;
 	static float waveVolume;
 	static float engineVolume;
 	static float alarmVolume;
+	static float rainVolume;
 
 	bool soundLoaded;
 	static bool waveSoundLoaded;
@@ -96,11 +103,11 @@ private:
 		/* clear output buffer */
 		memset(out, 0, sizeof(float) * frameCount * p_data->infoEngine.channels);
 
-		//Create four buffers, for wave, engine, horn and alarm
-		std::vector<float> engineBuffer(sizeof(float) * frameCount * p_data->infoEngine.channels);
-		std::vector<float> waveBuffer(sizeof(float) * frameCount * p_data->infoEngine.channels);
-		std::vector<float> hornBuffer(sizeof(float) * frameCount * p_data->infoEngine.channels);
-		std::vector<float> alarmBuffer(sizeof(float) * frameCount * p_data->infoEngine.channels);
+		// Preallocated mix buffers (sized in load) avoid heap allocation in the audio callback.
+		std::vector<float>& engineBuffer = p_data->engineBuffer;
+		std::vector<float>& waveBuffer = p_data->waveBuffer;
+		std::vector<float>& hornBuffer = p_data->hornBuffer;
+		std::vector<float>& alarmBuffer = p_data->alarmBuffer;
 
 		/* read into buffers */
 		num_read = sf_read_float(p_data->fileEngine, engineBuffer.data(), frameCount * p_data->infoEngine.channels);
@@ -194,16 +201,32 @@ private:
 		}
 
 		//Copy into output buffer, with mixing
-		for (int i = 0; i < frameCount * p_data->infoWave.channels; i++) {
-			out[i] = engineVolume*engineBuffer[i] * 0.33;
+		const int mixSamples = static_cast<int>(frameCount) * p_data->infoEngine.channels;
+		for (int i = 0; i < mixSamples; i++) {
+			out[i] = engineVolume*engineBuffer[i] * 0.33f;
 			if (waveSoundLoaded) {
-				out[i] += waveVolume*waveBuffer[i] * 0.33;
+				out[i] += waveVolume*waveBuffer[i] * 0.33f;
 			}
 			if (hornSoundLoaded) {
-				out[i] += hornVolume*hornBuffer[i] * 0.33;
+				out[i] += hornVolume*hornBuffer[i] * 0.33f;
 			}
 			if (alarmSoundLoaded) {
-				out[i] += alarmVolume*alarmBuffer[i] * 0.33;
+				out[i] += alarmVolume*alarmBuffer[i] * 0.33f;
+			}
+		}
+
+		// Procedural filtered-noise rain bed, independent of the loaded samples
+		if (rainVolume > 0.0f) {
+			static unsigned int noiseState = 0x12345678u;
+			static float lpState[2] = {0.0f, 0.0f};
+			const int channels = (p_data->infoEngine.channels > 0) ? p_data->infoEngine.channels : 1;
+			const int sampleCount = static_cast<int>(frameCount) * channels;
+			for (int i = 0; i < sampleCount; i++) {
+				noiseState = noiseState * 1664525u + 1013904223u;
+				const float white = static_cast<float>((noiseState >> 8) & 0xFFFFu) * (1.0f / 32768.0f) - 1.0f;
+				const int ch = (channels == 1) ? 0 : (i & 1);
+				lpState[ch] += 0.18f * (white - lpState[ch]);
+				out[i] += rainVolume * lpState[ch] * 0.16f;
 			}
 		}
 

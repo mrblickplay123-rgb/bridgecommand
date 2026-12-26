@@ -58,7 +58,7 @@ void Light::load(irr::scene::ISceneManager* smgr, irr::f32 sunRise, irr::f32 sun
 
 }
 
-void Light::update(irr::f32 scenarioTime)
+void Light::update(irr::f32 scenarioTime, irr::f32 rainFactor)
 {
     //convert scenario time (in seconds) into hours
     irr::f32 hourTime = std::fmod(scenarioTime,SECONDS_IN_DAY)/SECONDS_IN_HOUR;
@@ -89,8 +89,13 @@ void Light::update(irr::f32 scenarioTime)
         return static_cast<irr::u32>(v);
     };
 
+    // Overcast dimming during rain, applied to both ambient fill and directional sun.
+    // rainFactor is 1.0 at level 5 and continues growing to maxEffectScale at level 10.
+    const irr::f32 clampedRain = (rainFactor < 0.0f) ? 0.0f : ((rainFactor > 2.0f) ? 2.0f : rainFactor);
+    const irr::f32 rainDim = 1.0f - 0.42f * clampedRain;
+
     // Slightly cooler/softer ambient light for realistic shadow contrast on terrain & ships
-    const irr::f32 base = static_cast<irr::f32>(lightLevel);
+    const irr::f32 base = static_cast<irr::f32>(lightLevel) * rainDim;
     ambientColor = irr::video::SColor(
         255,
         clampByte(base * (0.82f + 0.08f * twilight)),

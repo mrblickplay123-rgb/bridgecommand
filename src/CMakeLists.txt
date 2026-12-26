@@ -152,6 +152,7 @@ set(BC_CORE_SOURCES
     RadarCalculation.cpp
     RadarScreen.cpp
     Rain.cpp
+    RainField.cpp
     RainModel.cpp
     ScenarioChoice.cpp
     ScrollDial.cpp

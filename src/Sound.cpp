@@ -23,14 +23,18 @@ with this program; if not, write to the Free Software Foundation, Inc.,
 
     Sound::Sound() {}
 	Sound::~Sound()  {}
-	void Sound::load(std::string engineSoundFile, std::string waveSoundFile, std::string hornSoundFile) {}
+	void Sound::load(std::string engineSoundFile, std::string waveSoundFile, std::string hornSoundFile, std::string alarmSoundFile) {}
 	void Sound::StartSound() {}
 	void Sound::setVolumeWave(float vol) {}
 	void Sound::setVolumeEngine(float vol) {}
 	void Sound::setVolumeHorn(float vol) {}
+	void Sound::setVolumeAlarm(float vol) {}
+	void Sound::setVolumeRain(float vol) {}
 	float Sound::getVolumeWave() const {return 0;}
 	float Sound::getVolumeEngine() const {return 0;}
 	float Sound::getVolumeHorn() const {return 0;}
+	float Sound::getVolumeAlarm() const {return 0;}
+	float Sound::getVolumeRain() const {return 0;}
 
 #else // WITH_SOUND
 
@@ -41,6 +45,7 @@ float Sound::hornVolume = 0.0;
 float Sound::waveVolume = 1.0;
 float Sound::engineVolume=0.0;
 float Sound::alarmVolume=0.0;
+float Sound::rainVolume=0.0;
 
 bool Sound::waveSoundLoaded = false;
 bool Sound::hornSoundLoaded = false;
@@ -121,6 +126,13 @@ void Sound::load(std::string engineSoundFile, std::string waveSoundFile, std::st
 		alarmSoundLoaded = true;
 	}
 
+	// Pre-size mix buffers once so the PortAudio callback performs no allocation.
+	const size_t mixBufferSamples = static_cast<size_t>(FRAMES_PER_BUFFER) * static_cast<size_t>(data.infoEngine.channels);
+	data.engineBuffer.assign(mixBufferSamples, 0.0f);
+	data.waveBuffer.assign(mixBufferSamples, 0.0f);
+	data.hornBuffer.assign(mixBufferSamples, 0.0f);
+	data.alarmBuffer.assign(mixBufferSamples, 0.0f);
+
 	/* Open PaStream with values read from the file - all should be same, so any can be used*/
 	portAudioError = Pa_OpenDefaultStream(&stream
 		, 0                     /* no input */
@@ -179,6 +191,12 @@ void Sound::setVolumeAlarm(float vol) {
 	}
 }
 
+void Sound::setVolumeRain(float vol) {
+	if (vol >= 0 && vol <= 1.0) {
+		Sound::rainVolume = vol;
+	}
+}
+
 float Sound::getVolumeWave() const {
 	return Sound::waveVolume;
 }
@@ -193,6 +211,10 @@ float Sound::getVolumeHorn() const {
 
 float Sound::getVolumeAlarm() const {
 	return Sound::alarmVolume;
+}
+
+float Sound::getVolumeRain() const {
+	return Sound::rainVolume;
 }
 
 Sound::~Sound() {

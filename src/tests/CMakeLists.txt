@@ -25,3 +25,7 @@ add_test(NAME test_stage3_golden COMMAND test_stage3_golden)
 add_executable(test_rain_model test_rain_model.cpp ../RainModel.cpp)
 target_link_libraries(test_rain_model PRIVATE bc_common)
 add_test(NAME test_rain_model COMMAND test_rain_model)
+
+add_executable(test_rain_field test_rain_field.cpp ../RainField.cpp ../RainModel.cpp)
+target_link_libraries(test_rain_field PRIVATE bc_common)
+add_test(NAME test_rain_field COMMAND test_rain_field)

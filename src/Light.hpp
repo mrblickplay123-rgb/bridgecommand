@@ -25,7 +25,7 @@ class Light
         Light();
         virtual ~Light();
         void load(irr::scene::ISceneManager* smgr, irr::f32 sunRise, irr::f32 sunSet, irr::scene::ISceneNode* parent);
-        void update(irr::f32 scenarioTime);
+        void update(irr::f32 scenarioTime, irr::f32 rainFactor = 0.0f);
         irr::video::SColor getLightSColor() const;
         irr::u32 getLightLevel() const;
 
