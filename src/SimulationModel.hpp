@@ -28,6 +28,7 @@
 class ScenarioData;
 class GUIMain;
 struct GUIData;
+struct InputCommand;
 class Sound;
 
 #include "Terrain.hpp"
@@ -159,6 +160,7 @@ public:
     bool getRudderPumpState(int whichPump) const;
     void setFollowUpRudderWorking(bool followUpRudderWorking); //Sets if the normal (follow up) rudder is working
     void setAccelerator(irr::f32 accelerator); //Set simulation time compression
+    void applyInputCommand(const InputCommand& cmd);
     irr::f32 getAccelerator() const;
     irr::f32 getHeading() const; //Gets the own ship's heading
 

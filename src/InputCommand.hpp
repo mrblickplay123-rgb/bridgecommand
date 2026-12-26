@@ -31,6 +31,7 @@ enum class InputCommandType : uint32_t
     SetBowThruster,
     SetSternThruster,
     TogglePause,
+    SetAccelerator,
     ToggleRadar,
     ChangeView,
     SoundHorn

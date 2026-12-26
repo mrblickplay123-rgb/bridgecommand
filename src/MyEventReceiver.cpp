@@ -491,12 +491,11 @@ bool MyEventReceiver::OnEvent(const irr::SEvent &event)
 
             if (id == GUIMain::GUI_ID_START_BUTTON)
             {
-                model->setAccelerator(1.0);
+                inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 1.0f));
             }
 
             if (id == GUIMain::GUI_ID_RADAR_ONOFF_BUTTON)
             {
-                model->toggleRadarOn();
                 inputCommands.push(InputCommand(InputCommandType::ToggleRadar));
             }
 
@@ -996,32 +995,31 @@ bool MyEventReceiver::OnEvent(const irr::SEvent &event)
                 {
                 // Accelerator
                 case irr::KEY_KEY_0:
-                    model->setAccelerator(0.0);
-                    inputCommands.push(InputCommand(InputCommandType::TogglePause, 0.0f, true));
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 0.0f));
                     break;
                 case irr::KEY_RETURN:
-                    model->setAccelerator(1.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 1.0f));
                     break;
                 case irr::KEY_KEY_1:
-                    model->setAccelerator(1.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 1.0f));
                     break;
                 case irr::KEY_KEY_2:
-                    model->setAccelerator(2.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 2.0f));
                     break;
                 case irr::KEY_KEY_3:
-                    model->setAccelerator(5.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 5.0f));
                     break;
                 case irr::KEY_KEY_4:
-                    model->setAccelerator(15.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 15.0f));
                     break;
                 case irr::KEY_KEY_5:
-                    model->setAccelerator(30.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 30.0f));
                     break;
                 case irr::KEY_KEY_6:
-                    model->setAccelerator(60.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 60.0f));
                     break;
                 case irr::KEY_KEY_7:
-                    model->setAccelerator(3600.0);
+                    inputCommands.push(InputCommand(InputCommandType::SetAccelerator, 3600.0f));
                     break;
                 case irr::KEY_KEY_H:
                     model->startHorn();

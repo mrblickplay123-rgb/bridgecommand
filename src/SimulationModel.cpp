@@ -16,6 +16,7 @@
 
 #include "SimulationModel.hpp"
 #include "FrameState.hpp"
+#include "InputCommand.hpp"
 
 #include "ScenarioDataStructure.hpp"
 #include "GUIMain.hpp"
@@ -1224,6 +1225,23 @@ SimulationModel::~SimulationModel()
 	{
 		radarCalculation.toggleRadarOn();
 	}
+
+    void SimulationModel::applyInputCommand(const InputCommand& cmd)
+    {
+        switch (cmd.type) {
+            case InputCommandType::ToggleRadar:
+                toggleRadarOn();
+                break;
+            case InputCommandType::SetAccelerator:
+                setAccelerator(cmd.value);
+                break;
+            case InputCommandType::TogglePause:
+                setAccelerator(cmd.flag ? 0.0f : 1.0f);
+                break;
+            default:
+                break;
+        }
+    }
 
     bool SimulationModel::isRadarOn() const
     {

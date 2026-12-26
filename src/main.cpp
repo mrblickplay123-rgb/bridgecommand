@@ -1412,6 +1412,10 @@ int main(int argc, char ** argv)
 
  //       guiProfile.tic();
         }{ IPROF("Model");
+        InputCommand pendingCmd;
+        while (receiver.popInputCommand(pendingCmd)) {
+            model.applyInputCommand(pendingCmd);
+        }
         model.update();
 //        modelProfile.toc();
 
