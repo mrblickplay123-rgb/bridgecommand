@@ -20,6 +20,7 @@
 
 
 #include "GUIMain.hpp"
+#include "RadarGeometry.hpp"
 #include "FrameState.hpp"
 
 #include "Constants.hpp"
@@ -581,6 +582,16 @@ void GUIMain::load(irr::IrrlichtDevice* device, Lang* language, std::vector<std:
         guienv->addButton(irr::core::rect<irr::s32>(0.005*su,0.160*sh,0.055*su,0.190*sh),mainRadarTab,GUI_ID_RADAR_COURSE_BUTTON,language->translate("courseUp").c_str());
         guienv->addButton(irr::core::rect<irr::s32>(0.005*su,0.190*sh,0.055*su,0.220*sh),mainRadarTab,GUI_ID_RADAR_HEAD_BUTTON,language->translate("headUp").c_str());
 
+        radarOffCentreScrollbar = guienv->addScrollBar(true, irr::core::rect<irr::s32>(0.005*su, 0.225*sh, 0.115*su, 0.245*sh), mainRadarTab, GUI_ID_RADAR_OFFCENTRE_SCROLL_BAR);
+        radarOffCentreScrollbar->setMin(0);
+        radarOffCentreScrollbar->setMax(66);
+        radarOffCentreScrollbar->setSmallStep(2);
+        radarOffCentreScrollbar->setLargeStep(10);
+        radarOffCentreScrollbar->setPos(0);
+        radarOffCentreScrollbar->setEnabled(false);
+        radarOffCentreScrollbar->setToolTipText(L"Off-centre (Head/Course Up)");
+        (guienv->addStaticText(L"Off-ctr", irr::core::rect<irr::s32>(0.120*su, 0.225*sh, 0.225*su, 0.245*sh), false, false, mainRadarTab))->setTextAlignment(irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_CENTER);
+
         //Controls for small radar window
         radarGainScrollbar    = new irr::gui::ScrollDial(irr::core::vector2d<irr::s32>(0.0850*su,0.040*sh),0.02*su,guienv,mainRadarTab,GUI_ID_RADAR_GAIN_SCROLL_BAR);
         radarClutterScrollbar = new irr::gui::ScrollDial(irr::core::vector2d<irr::s32>(0.1425*su,0.040*sh),0.02*su,guienv,mainRadarTab,GUI_ID_RADAR_CLUTTER_SCROLL_BAR);
@@ -641,6 +652,16 @@ void GUIMain::load(irr::IrrlichtDevice* device, Lang* language, std::vector<std:
         radarCursorDownButton2 = guienv->addButton(irr::core::rect<irr::s32>(radarTL.X+0.700*radarSu,radarTL.Y+0.670*radarSu,radarTL.X+0.730*radarSu,radarTL.Y+0.700*radarSu),0,GUI_ID_RADAR_DECREASE_Y_BUTTON,L"v");
 
         radarText2 = guienv->addStaticText(L"",irr::core::rect<irr::s32>(0.010*radarSu,0.310*radarSu,0.200*radarSu,0.400*radarSu),true,true,largeRadarControls,-1,true);
+
+        (guienv->addStaticText(L"Off-centre", irr::core::rect<irr::s32>(0.010*radarSu, 0.405*radarSu, 0.200*radarSu, 0.425*radarSu), false, false, largeRadarControls))->setTextAlignment(irr::gui::EGUIA_CENTER, irr::gui::EGUIA_CENTER);
+        radarOffCentreScrollbar2 = guienv->addScrollBar(true, irr::core::rect<irr::s32>(0.010*radarSu, 0.425*radarSu, 0.200*radarSu, 0.450*radarSu), largeRadarControls, GUI_ID_RADAR_OFFCENTRE_SCROLL_BAR);
+        radarOffCentreScrollbar2->setMin(0);
+        radarOffCentreScrollbar2->setMax(66);
+        radarOffCentreScrollbar2->setSmallStep(2);
+        radarOffCentreScrollbar2->setLargeStep(10);
+        radarOffCentreScrollbar2->setPos(0);
+        radarOffCentreScrollbar2->setEnabled(false);
+        radarOffCentreScrollbar2->setToolTipText(L"Off-centre (Head/Course Up)");
 
         //Radar PI tab
         //Drop down box to select PI 1-10
@@ -1276,6 +1297,16 @@ guiTideHeight = guiData->tideHeight;
 
         radarHeadUp = guiData->headUp;
         radarStabilised = guiData->stabilised;
+        guiRadarOffCentreFraction = radarHeadUp ? guiData->radarOffCentreFraction : 0.0f;
+
+        if (radarOffCentreScrollbar) {
+            radarOffCentreScrollbar->setEnabled(radarHeadUp);
+            radarOffCentreScrollbar->setPos(Utilities::round(guiRadarOffCentreFraction * 100.0f));
+        }
+        if (radarOffCentreScrollbar2) {
+            radarOffCentreScrollbar2->setEnabled(radarHeadUp);
+            radarOffCentreScrollbar2->setPos(Utilities::round(guiRadarOffCentreFraction * 100.0f));
+        }
 
         //update EBL Data
         this->guiRadarEBLBrg = guiData->guiRadarEBLBrg;
@@ -1763,17 +1794,55 @@ guiTideHeight = guiData->tideHeight;
             device->getVideoDriver()->draw2DRectangleOutline(radarLargeRect,brill(irr::video::SColor(255,0,0,0), brilliance));
         }
 
+        irr::core::position2d<irr::s32> radarCentre (centreX,centreY);
+        const irr::f32 activeOffCentre = radarHeadUp ? guiRadarOffCentreFraction : 0.0f;
+        const irr::f32 ownXf = static_cast<irr::f32>(centreX);
+        const irr::f32 ownYf = static_cast<irr::f32>(centreY) + activeOffCentre * static_cast<irr::f32>(radius);
+        const irr::core::position2d<irr::s32> ownPos(centreX, static_cast<irr::s32>(ownYf));
+        const irr::f32 displayRadiusF = static_cast<irr::f32>(radius);
+        const irr::f32 displayCentreXf = static_cast<irr::f32>(centreX);
+        const irr::f32 displayCentreYf = static_cast<irr::f32>(centreY);
+
+        auto drawClippedCircle = [&](irr::f32 cx, irr::f32 cy, irr::f32 circleRadius, irr::video::SColor colour, irr::u32 segments) {
+            if (activeOffCentre <= 0.0f) {
+                device->getVideoDriver()->draw2DPolygon(irr::core::position2d<irr::s32>(static_cast<irr::s32>(cx), static_cast<irr::s32>(cy)), circleRadius, colour, static_cast<irr::s32>(segments));
+                return;
+            }
+            if (segments < 12) { segments = 12; }
+            const irr::f32 step = (2.0f * PI) / static_cast<irr::f32>(segments);
+            irr::f32 prevX = cx + circleRadius;
+            irr::f32 prevY = cy;
+            for (irr::u32 s = 1; s <= segments; ++s) {
+                const irr::f32 ang = step * static_cast<irr::f32>(s);
+                const irr::f32 curX = cx + circleRadius * std::cos(ang);
+                const irr::f32 curY = cy + circleRadius * std::sin(ang);
+                irr::f32 ox1 = 0, oy1 = 0, ox2 = 0, oy2 = 0;
+                if (RadarGeometry::clipLineToCircle(prevX, prevY, curX, curY, displayCentreXf, displayCentreYf, displayRadiusF, ox1, oy1, ox2, oy2)) {
+                    device->getVideoDriver()->draw2DLine(
+                        irr::core::position2d<irr::s32>(static_cast<irr::s32>(ox1), static_cast<irr::s32>(oy1)),
+                        irr::core::position2d<irr::s32>(static_cast<irr::s32>(ox2), static_cast<irr::s32>(oy2)),
+                        colour);
+                }
+                prevX = curX;
+                prevY = curY;
+            }
+        };
+
         irr::f32 radarHeadingIndicator;
         if (radarHeadUp) {
             radarHeadingIndicator = 0;
         } else {
             radarHeadingIndicator = guiHeading;
         }
-        irr::s32 deltaX = radius*sin(irr::core::DEGTORAD*radarHeadingIndicator);
-        irr::s32 deltaY = -1*radius*cos(irr::core::DEGTORAD*radarHeadingIndicator);
-        irr::core::position2d<irr::s32> radarCentre (centreX,centreY);
-        irr::core::position2d<irr::s32> radarHeading (centreX+deltaX,centreY+deltaY);
-        device->getVideoDriver()->draw2DLine(radarCentre,radarHeading,brill(irr::video::SColor(255, 255, 255, 255), brilliance)); //Todo: Make these colours configurable
+        irr::f32 hlEndX = ownXf + displayRadiusF * 2.0f * sin(irr::core::DEGTORAD * radarHeadingIndicator);
+        irr::f32 hlEndY = ownYf - displayRadiusF * 2.0f * cos(irr::core::DEGTORAD * radarHeadingIndicator);
+        irr::f32 cx1 = 0, cy1 = 0, cx2 = 0, cy2 = 0;
+        if (RadarGeometry::clipLineToCircle(ownXf, ownYf, hlEndX, hlEndY, displayCentreXf, displayCentreYf, displayRadiusF, cx1, cy1, cx2, cy2)) {
+            device->getVideoDriver()->draw2DLine(
+                irr::core::position2d<irr::s32>(static_cast<irr::s32>(cx1), static_cast<irr::s32>(cy1)),
+                irr::core::position2d<irr::s32>(static_cast<irr::s32>(cx2), static_cast<irr::s32>(cy2)),
+                brill(irr::video::SColor(255, 255, 255, 255), brilliance)); //Todo: Make these colours configurable
+        }
 
         //draw a look direction line
         if (radarHeadUp) {
@@ -1787,26 +1856,32 @@ guiTideHeight = guiData->tideHeight;
         irr::core::position2d<irr::s32> lookOuter (centreX + deltaXView,centreY + deltaYView);
         device->getVideoDriver()->draw2DLine(lookInner,lookOuter,brill(irr::video::SColor(255, 255, 0, 0), brilliance)); //Todo: Make these colours configurable
 
-        //draw an EBL line
-        irr::s32 deltaXEBL = radius*sin(irr::core::DEGTORAD*guiRadarEBLBrg);
-        irr::s32 deltaYEBL = -1*radius*cos(irr::core::DEGTORAD*guiRadarEBLBrg);
-        irr::core::position2d<irr::s32> eblOuter (centreX + deltaXEBL,centreY + deltaYEBL);
-        device->getVideoDriver()->draw2DLine(radarCentre,eblOuter,brill(irr::video::SColor(255, 255, 0, 0), brilliance));
-        //draw EBL range
-        if (guiRadarEBLRangeNm > 0 && guiRadarRangeNm >= guiRadarEBLRangeNm) {
+        //draw an EBL line from own ship, clipped to display circle
+        irr::f32 eblEndX = ownXf + displayRadiusF * 2.0f * sin(irr::core::DEGTORAD * guiRadarEBLBrg);
+        irr::f32 eblEndY = ownYf - displayRadiusF * 2.0f * cos(irr::core::DEGTORAD * guiRadarEBLBrg);
+        if (RadarGeometry::clipLineToCircle(ownXf, ownYf, eblEndX, eblEndY, displayCentreXf, displayCentreYf, displayRadiusF, cx1, cy1, cx2, cy2)) {
+            device->getVideoDriver()->draw2DLine(
+                irr::core::position2d<irr::s32>(static_cast<irr::s32>(cx1), static_cast<irr::s32>(cy1)),
+                irr::core::position2d<irr::s32>(static_cast<irr::s32>(cx2), static_cast<irr::s32>(cy2)),
+                brill(irr::video::SColor(255, 255, 0, 0), brilliance));
+        }
+        //draw EBL range (VRM) centred on own ship
+        const irr::f32 maxVisibleRangeNm = guiRadarRangeNm * (1.0f + activeOffCentre);
+        if (guiRadarEBLRangeNm > 0 && maxVisibleRangeNm >= guiRadarEBLRangeNm) {
             irr::f32 eblRangePx = radius*guiRadarEBLRangeNm/guiRadarRangeNm;
-            irr::u8 noSegments = eblRangePx/2;
+            irr::u32 noSegments = static_cast<irr::u32>(eblRangePx/2);
             if (noSegments < 10) {noSegments=10;}
-            device->getVideoDriver()->draw2DPolygon(radarCentre,eblRangePx,brill(irr::video::SColor(255, 255, 0, 0), brilliance),noSegments); //An n segment polygon, to approximate a circle
+            drawClippedCircle(ownXf, ownYf, eblRangePx, brill(irr::video::SColor(255, 255, 0, 0), brilliance), noSegments);
         }
 
-        //draw radar cursor
-        irr::s32 cursorPixelRadius = radius*guiRadarCursorRangeNm/guiRadarRangeNm;
-        irr::s32 deltaXCursor = cursorPixelRadius*sin(irr::core::DEGTORAD*guiRadarCursorBrg);
-        irr::s32 deltaYCursor = -1*cursorPixelRadius*cos(irr::core::DEGTORAD*guiRadarCursorBrg);
-        //Plot if within the display and not at zero range
-        if (cursorPixelRadius <= radius && guiRadarCursorRangeNm > 0) {
-            irr::core::position2d<irr::s32> cursorCentre (centreX + deltaXCursor,centreY + deltaYCursor);
+        //draw radar cursor relative to own ship, clipped to display circle
+        irr::f32 cursorPixelRadius = radius*guiRadarCursorRangeNm/guiRadarRangeNm;
+        irr::f32 cursorX = ownXf + cursorPixelRadius*sin(irr::core::DEGTORAD*guiRadarCursorBrg);
+        irr::f32 cursorY = ownYf - cursorPixelRadius*cos(irr::core::DEGTORAD*guiRadarCursorBrg);
+        const irr::f32 curDispDx = cursorX - displayCentreXf;
+        const irr::f32 curDispDy = cursorY - displayCentreYf;
+        if (curDispDx * curDispDx + curDispDy * curDispDy <= displayRadiusF * displayRadiusF && guiRadarCursorRangeNm > 0) {
+            irr::core::position2d<irr::s32> cursorCentre (static_cast<irr::s32>(cursorX), static_cast<irr::s32>(cursorY));
             device->getVideoDriver()->draw2DPolygon(cursorCentre,radius/20,brill(irr::video::SColor(255, 255, 0, 0), brilliance),4); //a 4 segment polygon, i.e. a square!
         }
 
@@ -1868,19 +1943,22 @@ guiTideHeight = guiData->tideHeight;
 
         }
 
-        //Draw range rings
-
-        //Draw 4 range rings if radar range is divisible by 1.5, otherwise draw 4
+        //Draw range rings centred on own ship, clipped to display circle
         irr::u32 rangeRings;
         if ( std::fmod(guiRadarRangeNm,1.5) < 0.1) {
             rangeRings = 3;
         } else {
             rangeRings = 4;
         }
-        for (unsigned int i = 1; i<rangeRings; i++) {
-            irr::f32 ringRadius = radius*i/(float)rangeRings;
-            irr::u8 noSegments = ringRadius/2;
-            device->getVideoDriver()->draw2DPolygon(radarCentre,ringRadius,brill(irr::video::SColor(128, 128, 128, 128), brilliance),noSegments);
+        const irr::f32 ringStepPx = displayRadiusF / static_cast<irr::f32>(rangeRings);
+        const irr::u32 maxRingIndex = (activeOffCentre > 0.0f)
+            ? static_cast<irr::u32>(std::ceil(static_cast<irr::f32>(rangeRings) * (1.0f + activeOffCentre)))
+            : (rangeRings - 1);
+        for (irr::u32 i = 1; i <= maxRingIndex; i++) {
+            irr::f32 ringRadius = ringStepPx * static_cast<irr::f32>(i);
+            irr::u32 noSegments = static_cast<irr::u32>(ringRadius / 2);
+            if (activeOffCentre > 0.0f && noSegments < 48) { noSegments = 48; }
+            drawClippedCircle(ownXf, ownYf, ringRadius, brill(irr::video::SColor(128, 128, 128, 128), brilliance), noSegments);
         }
 
     }

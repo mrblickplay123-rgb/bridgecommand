@@ -1348,6 +1348,16 @@ SimulationModel::~SimulationModel()
         radarCalculation.setHeadUp();
     }
 
+    void SimulationModel::setRadarOffCentreFraction(irr::f32 fraction)
+    {
+        radarCalculation.setOffCentreFraction(fraction);
+    }
+
+    irr::f32 SimulationModel::getRadarOffCentreFraction() const
+    {
+        return radarCalculation.getOffCentreFraction();
+    }
+
     void SimulationModel::changeRadarColourChoice()
     {
         radarCalculation.changeRadarColourChoice();
@@ -2099,6 +2109,7 @@ SimulationModel::~SimulationModel()
         guiData->collided = collided;
         guiData->headUp = radarCalculation.getHeadUp();
         guiData->stabilised = radarCalculation.getStabilised();
+        guiData->radarOffCentreFraction = radarCalculation.getOffCentreFraction();
         guiData->radarOn = radarCalculation.isRadarOn();
         guiData->pump1On = ownShip.getRudderPumpState(1);
         guiData->pump2On = ownShip.getRudderPumpState(2);

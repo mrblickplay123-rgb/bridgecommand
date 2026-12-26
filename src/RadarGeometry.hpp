@@ -149,6 +149,79 @@ namespace RadarGeometry
 
         return returnStrength;
     }
+
+    // Maximum ray distance (as a fraction of display radius R) from own ship at
+    // normalized screen offset (0, -offCentreFraction) to the unit display circle x^2 + y^2 = 1.
+    // screenAngleRad = 0 is straight up (bow in Head Up / Course Up), clockwise positive.
+    inline irr::f32 maxRayFractionVertical(irr::f32 offCentreFraction, irr::f32 screenAngleRad)
+    {
+        const irr::f32 f = offCentreFraction;
+        if (f <= 0.0f) {
+            return 1.0f;
+        }
+        const irr::f32 sinA = std::sin(screenAngleRad);
+        const irr::f32 cosA = std::cos(screenAngleRad);
+        const irr::f32 disc = 1.0f - (f * f) * (sinA * sinA);
+        const irr::f32 root = (disc > 0.0f) ? std::sqrt(disc) : 0.0f;
+        const irr::f32 dist = f * cosA + root;
+        return (dist > 0.0f) ? dist : 0.0f;
+    }
+
+    // Clip a 2D line segment (x1,y1)-(x2,y2) to a circle centred at (cx,cy) with radius r.
+    // Returns true if a non-empty clipped segment lies inside or on the circle.
+    inline bool clipLineToCircle(
+        irr::f32 x1, irr::f32 y1,
+        irr::f32 x2, irr::f32 y2,
+        irr::f32 cx, irr::f32 cy,
+        irr::f32 radius,
+        irr::f32& outX1, irr::f32& outY1,
+        irr::f32& outX2, irr::f32& outY2)
+    {
+        const irr::f32 dx = x2 - x1;
+        const irr::f32 dy = y2 - y1;
+        const irr::f32 fx = x1 - cx;
+        const irr::f32 fy = y1 - cy;
+
+        const irr::f32 a = dx * dx + dy * dy;
+        if (a <= 0.0f) {
+            if (fx * fx + fy * fy <= radius * radius) {
+                outX1 = x1;
+                outY1 = y1;
+                outX2 = x2;
+                outY2 = y2;
+                return true;
+            }
+            return false;
+        }
+
+        const irr::f32 b = 2.0f * (fx * dx + fy * dy);
+        const irr::f32 c = (fx * fx + fy * fy) - radius * radius;
+        const irr::f32 disc = b * b - 4.0f * a * c;
+        if (disc < 0.0f) {
+            return false;
+        }
+
+        const irr::f32 sqrtDisc = std::sqrt(disc);
+        const irr::f32 inv2a = 1.0f / (2.0f * a);
+        const irr::f32 tEnter = (-b - sqrtDisc) * inv2a;
+        const irr::f32 tExit = (-b + sqrtDisc) * inv2a;
+
+        if (tExit < 0.0f || tEnter > 1.0f) {
+            return false;
+        }
+
+        const irr::f32 t0 = (tEnter > 0.0f) ? tEnter : 0.0f;
+        const irr::f32 t1 = (tExit < 1.0f) ? tExit : 1.0f;
+        if (t0 > t1) {
+            return false;
+        }
+
+        outX1 = x1 + t0 * dx;
+        outY1 = y1 + t0 * dy;
+        outX2 = x1 + t1 * dx;
+        outY2 = y1 + t1 * dy;
+        return true;
+    }
 }
 
 #endif // __RADAR_GEOMETRY_HPP_INCLUDED__

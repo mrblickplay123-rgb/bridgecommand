@@ -64,6 +64,8 @@ RadarCalculation::RadarCalculation() : rangeResolution(128), angularResolution(3
     //Radar modes: North up (false, false). Course up (true, true). Head up (true, false)
     headUp = false;
     stabilised = false;
+    offCentreFraction = 0.0f;
+    lastEffectiveRangeScale = 1.0f;
     trueVectors = true;
     vectorLengthMinutes = 6;
     arpaMode = 0;
@@ -444,14 +446,15 @@ void RadarCalculation::increaseCursorRangeXNm()
     if (elapsed > 0.03) {
         radarCursorsLastUpdated = clockNow;
         irr::f32 oldCursorRangeXNm = cursorRangeXNm;
-        cursorRangeXNm += getRangeNm()/100;
+        const irr::f32 nominalRange = getRangeNm();
+        cursorRangeXNm += nominalRange/100;
 
-        // Limit: 
-        irr::f32 testCursorRangeNm = pow(pow(cursorRangeXNm,2)+pow(cursorRangeYNm,2),0.5);
-        if (testCursorRangeNm > getRangeNm()) {
-            irr::f32 testCursorBrgRad = std::atan2(oldCursorRangeXNm,cursorRangeYNm);
-            cursorRangeXNm = getRangeNm() * sin(testCursorBrgRad);
-            cursorRangeYNm = getRangeNm() * cos(testCursorBrgRad);
+        // Limit to display circle (accounting for vertical off-centre in Head Up / Course Up)
+        const irr::f32 offYNm = headUp ? (offCentreFraction * nominalRange) : 0.0f;
+        const irr::f32 dispY = cursorRangeYNm - offYNm;
+        const irr::f32 testDist = std::sqrt(cursorRangeXNm*cursorRangeXNm + dispY*dispY);
+        if (testDist > nominalRange) {
+            cursorRangeXNm = oldCursorRangeXNm;
         }
     }
 }
@@ -464,13 +467,14 @@ void RadarCalculation::decreaseCursorRangeXNm()
     if (elapsed > 0.03) {
         radarCursorsLastUpdated = clockNow;
         irr::f32 oldCursorRangeXNm = cursorRangeXNm;
-        cursorRangeXNm -= getRangeNm()/100;
-        // Limit: 
-        irr::f32 testCursorRangeNm = pow(pow(cursorRangeXNm,2)+pow(cursorRangeYNm,2),0.5);
-        if (testCursorRangeNm > getRangeNm()) {
-            irr::f32 testCursorBrgRad = std::atan2(oldCursorRangeXNm,cursorRangeYNm);
-            cursorRangeXNm = getRangeNm() * sin(testCursorBrgRad);
-            cursorRangeYNm = getRangeNm() * cos(testCursorBrgRad);
+        const irr::f32 nominalRange = getRangeNm();
+        cursorRangeXNm -= nominalRange/100;
+        // Limit to display circle
+        const irr::f32 offYNm = headUp ? (offCentreFraction * nominalRange) : 0.0f;
+        const irr::f32 dispY = cursorRangeYNm - offYNm;
+        const irr::f32 testDist = std::sqrt(cursorRangeXNm*cursorRangeXNm + dispY*dispY);
+        if (testDist > nominalRange) {
+            cursorRangeXNm = oldCursorRangeXNm;
         }
     }
 }
@@ -483,13 +487,14 @@ void RadarCalculation::increaseCursorRangeYNm()
     if (elapsed > 0.03) {
         radarCursorsLastUpdated = clockNow;
         irr::f32 oldCursorRangeYNm = cursorRangeYNm;
-        cursorRangeYNm += getRangeNm()/100;
-        // Limit: 
-        irr::f32 testCursorRangeNm = pow(pow(cursorRangeXNm,2)+pow(cursorRangeYNm,2),0.5);
-        if (testCursorRangeNm > getRangeNm()) {
-            irr::f32 testCursorBrgRad = std::atan2(cursorRangeXNm,oldCursorRangeYNm);
-            cursorRangeXNm = getRangeNm() * sin(testCursorBrgRad);
-            cursorRangeYNm = getRangeNm() * cos(testCursorBrgRad);
+        const irr::f32 nominalRange = getRangeNm();
+        cursorRangeYNm += nominalRange/100;
+        // Limit to display circle
+        const irr::f32 offYNm = headUp ? (offCentreFraction * nominalRange) : 0.0f;
+        const irr::f32 dispY = cursorRangeYNm - offYNm;
+        const irr::f32 testDist = std::sqrt(cursorRangeXNm*cursorRangeXNm + dispY*dispY);
+        if (testDist > nominalRange) {
+            cursorRangeYNm = oldCursorRangeYNm;
         }
     }
 }
@@ -502,13 +507,14 @@ void RadarCalculation::decreaseCursorRangeYNm()
     if (elapsed > 0.03) {
         radarCursorsLastUpdated = clockNow;
         irr::f32 oldCursorRangeYNm = cursorRangeYNm;
-        cursorRangeYNm -= getRangeNm()/100;
-        // Limit: 
-        irr::f32 testCursorRangeNm = pow(pow(cursorRangeXNm,2)+pow(cursorRangeYNm,2),0.5);
-        if (testCursorRangeNm > getRangeNm()) {
-            irr::f32 testCursorBrgRad = std::atan2(cursorRangeXNm,oldCursorRangeYNm);
-            cursorRangeXNm = getRangeNm() * sin(testCursorBrgRad);
-            cursorRangeYNm = getRangeNm() * cos(testCursorBrgRad);
+        const irr::f32 nominalRange = getRangeNm();
+        cursorRangeYNm -= nominalRange/100;
+        // Limit to display circle
+        const irr::f32 offYNm = headUp ? (offCentreFraction * nominalRange) : 0.0f;
+        const irr::f32 dispY = cursorRangeYNm - offYNm;
+        const irr::f32 testDist = std::sqrt(cursorRangeXNm*cursorRangeXNm + dispY*dispY);
+        if (testDist > nominalRange) {
+            cursorRangeYNm = oldCursorRangeYNm;
         }
     }
 }
@@ -576,6 +582,7 @@ void RadarCalculation::setNorthUp()
     //Radar modes: North up (false, false). Course up (true, true). Head up (true, false)
     headUp = false;
     stabilised = false;
+    offCentreFraction = 0.0f;
     radarScreenStale = true;
 }
 
@@ -603,6 +610,29 @@ bool RadarCalculation::getHeadUp() const//Head or course up
 bool RadarCalculation::getStabilised() const
 {
     return stabilised;
+}
+
+void RadarCalculation::setOffCentreFraction(irr::f32 fraction)
+{
+    // Off-centre is only available in Head Up / Course Up modes
+    if (!headUp) {
+        fraction = 0.0f;
+    }
+    if (fraction < 0.0f) {
+        fraction = 0.0f;
+    }
+    if (fraction > MAX_OFF_CENTRE_FRACTION) {
+        fraction = MAX_OFF_CENTRE_FRACTION;
+    }
+    if (std::fabs(offCentreFraction - fraction) > 1e-4f) {
+        offCentreFraction = fraction;
+        radarScreenStale = true;
+    }
+}
+
+irr::f32 RadarCalculation::getOffCentreFraction() const
+{
+    return headUp ? offCentreFraction : 0.0f;
 }
 
 void RadarCalculation::toggleRadarOn()
@@ -757,16 +787,16 @@ void RadarCalculation::update(irr::video::IImage * radarImage, irr::video::IImag
     } { IPROF("Mouse cursor");
 
     //Find position of mouse cursor for radar cursor
-    if (isMouseDown) {
-        irr::f32 mouseCursorRangeXNm = (irr::f32)mouseRelPosition.X/(irr::f32)radarRadiusPx*radarRangeNm.at(radarRangeIndex);//Nm
-        irr::f32 mouseCursorRangeYNm = -1.0*(irr::f32)mouseRelPosition.Y/(irr::f32)radarRadiusPx*radarRangeNm.at(radarRangeIndex);//Nm
-        irr::f32 mouseCursorRange = pow(pow(mouseCursorRangeXNm,2)+pow(mouseCursorRangeYNm,2),0.5);
-        
-        //Check if in range
-        if (mouseCursorRange <= radarRangeNm.at(radarRangeIndex) ) {
-            // Store
-            cursorRangeXNm = mouseCursorRangeXNm;
-            cursorRangeYNm = mouseCursorRangeYNm;
+    if (isMouseDown && radarRadiusPx > 0) {
+        const irr::f32 nominalRange = radarRangeNm.at(radarRangeIndex);
+        const irr::f32 radiusF = static_cast<irr::f32>(radarRadiusPx);
+        const irr::f32 dispDistSq = static_cast<irr::f32>(mouseRelPosition.X) * static_cast<irr::f32>(mouseRelPosition.X) +
+                                    static_cast<irr::f32>(mouseRelPosition.Y) * static_cast<irr::f32>(mouseRelPosition.Y);
+        // Check if click is inside the radar display circle
+        if (dispDistSq <= radiusF * radiusF) {
+            const irr::f32 activeOffYPx = headUp ? (offCentreFraction * radiusF) : 0.0f;
+            cursorRangeXNm = static_cast<irr::f32>(mouseRelPosition.X) / radiusF * nominalRange;
+            cursorRangeYNm = -1.0f * (static_cast<irr::f32>(mouseRelPosition.Y) - activeOffYPx) / radiusF * nominalRange;
         }
     }
 
@@ -809,8 +839,10 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
     irr::f32 radarFactorRACON = radarFactorVessel * pow(1852.0/200.0, 2); // for Equivalent RCS of 1m2 at 200m(Fig 8.11, Target detection by marine radar)
     irr::f32 radarFactorSART = radarFactorRACON * 0.1; // Like RACON, but lower strength;
 
-    //Convert range to cell size
-    irr::f32 cellLength = M_IN_NM*radarRangeNm.at(radarRangeIndex)/rangeResolution; ; //Assume that radarRangeIndex is in bounds
+    //Convert range to cell size (extended when Off-centre is active in Head Up / Course Up, keeping rangeResolution fixed)
+    const irr::f32 activeOffCentre = headUp ? offCentreFraction : 0.0f;
+    const irr::f32 effectiveRangeScale = 1.0f + activeOffCentre;
+    irr::f32 cellLength = M_IN_NM * radarRangeNm.at(radarRangeIndex) * effectiveRangeScale / rangeResolution; //Assume that radarRangeIndex is in bounds
 
     //Load radar data for other contacts
     std::vector<RadarData> radarData;
@@ -890,8 +922,18 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
             scanArray[currentScanLine][currentStep] = 0.0;
         }
 
+        // Clip beam scan length analytically to the display circle when off-centre is active
+        irr::u32 maxScanStep = rangeResolution;
+        if (activeOffCentre > 0.0f) {
+            const irr::f32 screenAngleRad = (currentScanAngle - ownShip.getHeading()) * irr::core::DEGTORAD;
+            const irr::f32 maxRayFrac = RadarGeometry::maxRayFractionVertical(activeOffCentre, screenAngleRad);
+            const irr::u32 clippedStep = static_cast<irr::u32>(std::ceil(maxRayFrac * static_cast<irr::f32>(rangeResolution) / effectiveRangeScale)) + 1;
+            if (clippedStep < maxScanStep) {
+                maxScanStep = clippedStep;
+            }
+        }
 
-        for (irr::u32 currentStep = 1; currentStep<rangeResolution; currentStep++) { //Note that currentStep starts as 1, not 0. This is used in anti-rain clutter filter, which checks element at currentStep-1
+        for (irr::u32 currentStep = 1; currentStep<maxScanStep; currentStep++) { //Note that currentStep starts as 1, not 0. This is used in anti-rain clutter filter, which checks element at currentStep-1
             //scan into array, accessed as  scanArray[row (angle)][column (step)]
 
             //Get location of area being scanned
@@ -1869,20 +1911,28 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
     //    {return;}
 
     //draw from array to image
-    irr::f32 centrePixel = (bitmapWidth-1.0)/2.0; //The centre of the bitmap. Normally this will be a fractional number (##.5)
+    const irr::f32 displayCentre = (bitmapWidth-1.0f)/2.0f; //The centre of the display circle. Normally fractional (##.5)
+    const irr::f32 displayRadius = static_cast<irr::f32>(bitmapWidth) * 0.5f;
+    const irr::f32 displayRadiusSq = displayRadius * displayRadius;
+    const irr::f32 activeOffCentre = headUp ? offCentreFraction : 0.0f;
+    const irr::f32 effectiveRangeScale = 1.0f + activeOffCentre;
+    const irr::f32 ownOriginX = displayCentre;
+    const irr::f32 ownOriginY = displayCentre + activeOffCentre * displayRadius;
+    const bool clipToDisplayCircle = (activeOffCentre > 0.0f);
 
     //precalculate cell max/min range for speed outside nested loop
-    if (cellMinRange.size() != rangeResolution || lastBitmapWidth != bitmapWidth) {
+    if (cellMinRange.size() != rangeResolution || lastBitmapWidth != bitmapWidth || std::fabs(lastEffectiveRangeScale - effectiveRangeScale) > 1e-4f) {
         cellMinRange.resize(rangeResolution);
         cellMaxRange.resize(rangeResolution);
         cellMinRange[0] = 0;
         cellMaxRange[0] = 0;
-        const irr::f32 halfWidthOverRange = (bitmapWidth * 0.5f) / static_cast<irr::f32>(rangeResolution);
+        const irr::f32 halfWidthOverRange = (displayRadius * effectiveRangeScale) / static_cast<irr::f32>(rangeResolution);
         for (irr::u32 currentStep = 1; currentStep < rangeResolution; currentStep++) {
-            cellMinRange[currentStep] = (currentStep - 0.5f) * halfWidthOverRange; //Range in pixels from centre
+            cellMinRange[currentStep] = (currentStep - 0.5f) * halfWidthOverRange; //Range in pixels from own ship
             cellMaxRange[currentStep] = (currentStep + 0.5f) * halfWidthOverRange;
         }
         lastBitmapWidth = bitmapWidth;
+        lastEffectiveRangeScale = effectiveRangeScale;
     }
 
     const irr::video::SColor fgColour = getRadarForegroundColour();
@@ -1911,14 +1961,18 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
                     //Interpolate colour between foreground and background
                     irr::video::SColor thisColour = fgColour.getInterpolated(bgColour, pixelColour);
                     drawSector(radarImage,
-                            centrePixel,
-                            centrePixel,
+                            ownOriginX,
+                            ownOriginY,
                             cellMinRange[currentStep],
                             cellMaxRange[currentStep],
                             cellMinAngle,
                             cellMaxAngle,
                             brill(thisColour, brilliance),
-                            ownShipHeading);
+                            ownShipHeading,
+                            displayCentre,
+                            displayCentre,
+                            displayRadiusSq,
+                            clipToDisplayCircle);
 
                     scanArrayToPlotPrevious[scanLine][currentStep] = scanArrayToPlot[scanLine][currentStep]; //Record what we have plotted
                 }
@@ -1961,56 +2015,55 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
 
     //Draw parallel indexes on here
     if (piRanges.size() == piBearings.size()) {
+        const irr::f32 maxVisibleRange = getRangeNm() * effectiveRangeScale;
         for(unsigned int i = 0; i< piRanges.size(); i++) {
             irr::f32 thisPIrange = piRanges.at(i);
             irr::f32 thisPIbrg = piBearings.at(i);
-            if(fabs(thisPIrange) > 0.0001 && fabs(thisPIrange) < getRangeNm()) {
+            if(fabs(thisPIrange) > 0.0001 && fabs(thisPIrange) < maxVisibleRange) {
                 //Not zero range or off screen
 
-                irr::f32 piRangePX = (irr::f32)bitmapWidth/2.0 * thisPIrange / getRangeNm(); //Find range in Px
+                irr::f32 piRangePX = displayRadius * thisPIrange / getRangeNm(); //Find range in Px
 
                 //find sin and cos of PI angle (so we only need once)
                 irr::f32 sinPIbrg=sin(-1*(thisPIbrg + radarOffsetAngle)*RAD_IN_DEG);
 				irr::f32 cosPIbrg=cos(-1*(thisPIbrg + radarOffsetAngle)*RAD_IN_DEG);
 
-				//find central point on line
-                irr::f32 x_a = -1*piRangePX * sin( (90-(-1*(thisPIbrg + radarOffsetAngle)))*RAD_IN_DEG ) + centrePixel;
-                irr::f32 z_a =    piRangePX * cos( (90-(-1*(thisPIbrg + radarOffsetAngle)))*RAD_IN_DEG ) + centrePixel;
+				//find central point on line relative to own ship
+                irr::f32 x_a = -1*piRangePX * sin( (90-(-1*(thisPIbrg + radarOffsetAngle)))*RAD_IN_DEG ) + ownOriginX;
+                irr::f32 z_a =    piRangePX * cos( (90-(-1*(thisPIbrg + radarOffsetAngle)))*RAD_IN_DEG ) + ownOriginY;
 
-                //find half chord length (length of PI line)
-                irr::f32 halfChord = pow(pow((irr::f32)bitmapWidth/2.0,2) - pow(piRangePX,2),0.5); //already checked that PIRange is smaller, so should be valid
+                // Extend beyond display diameter and clip to display circle
+                const irr::f32 extLen = static_cast<irr::f32>(bitmapWidth) * 2.0f;
+                irr::f32 x_1 = x_a - extLen * sinPIbrg;
+                irr::f32 z_1 = z_a - extLen * cosPIbrg;
+                irr::f32 x_2 = x_a + extLen * sinPIbrg;
+				irr::f32 z_2 = z_a + extLen * cosPIbrg;
 
-                //calculate end points of line
-                irr::f32 x_1=x_a - halfChord * sinPIbrg;
-                irr::f32 z_1=z_a - halfChord * cosPIbrg;
-                irr::f32 x_2=x_a + halfChord * sinPIbrg;
-				irr::f32 z_2=z_a + halfChord * cosPIbrg;
+                irr::f32 cx1 = 0, cy1 = 0, cx2 = 0, cy2 = 0;
+                if (RadarGeometry::clipLineToCircle(x_1, z_1, x_2, z_2, displayCentre, displayCentre, displayRadius, cx1, cy1, cx2, cy2)) {
+				    drawLine(radarImageOverlaid,cx1,cy1,cx2,cy2,brill(irr::video::SColor(255,255,255,255), brilliance));
 
-				drawLine(radarImageOverlaid,x_1,z_1,x_2,z_2,brill(irr::video::SColor(255,255,255,255), brilliance));
+				    //Show line number near midpoint of visible segment
+				    irr::f32 midX = 0.5f * (cx1 + cx2);
+				    irr::f32 midY = 0.5f * (cy1 + cy2);
+				    irr::f32 xDirection = ownOriginX - midX;
+				    irr::f32 yDirection = ownOriginY - midY;
+				    irr::f32 mag = std::sqrt(xDirection * xDirection + yDirection * yDirection);
+				    if (mag > 0.001f) {
+                        xDirection /= mag;
+                        yDirection /= mag;
 
-				//Show line number
-				//Find point towards centre from the line
-				irr::f32 xDirection = centrePixel-x_a;
-				irr::f32 yDirection = centrePixel-z_a;
-				if (x_a!=0 && z_a !=0) {
+                        irr::s32 xTextPos = static_cast<irr::s32>(midX + 15.0f * xDirection);
+                        irr::s32 yTextPos = static_cast<irr::s32>(midY + 15.0f * yDirection);
 
-                    irr::f32 mag = pow(pow(xDirection,2)+pow(yDirection,2),0.5);
-                    xDirection/=mag;
-                    yDirection/=mag;
-
-                    irr::s32 xTextPos = x_a + 15*xDirection;
-                    irr::s32 yTextPos = z_a + 15*yDirection;
-
-                    irr::video::IImage* idNumberImage = NumberToImage::getImage(i+1, brilliance, device);
-                    if (idNumberImage) {
-                        irr::core::rect<irr::s32> sourceRect = irr::core::rect<irr::s32>(0,0,idNumberImage->getDimension().Width,idNumberImage->getDimension().Height);
-                        idNumberImage->copyToWithAlpha(radarImageOverlaid,irr::core::position2d<irr::s32>(xTextPos,yTextPos),sourceRect,irr::video::SColor(255,255,255,255));
-                        idNumberImage->drop();
-                    }
-				}
-
-
-
+                        irr::video::IImage* idNumberImage = NumberToImage::getImage(i+1, brilliance, device);
+                        if (idNumberImage) {
+                            irr::core::rect<irr::s32> sourceRect = irr::core::rect<irr::s32>(0,0,idNumberImage->getDimension().Width,idNumberImage->getDimension().Height);
+                            idNumberImage->copyToWithAlpha(radarImageOverlaid,irr::core::position2d<irr::s32>(xTextPos,yTextPos),sourceRect,irr::video::SColor(255,255,255,255));
+                            idNumberImage->drop();
+                        }
+				    }
+                }
             }
         }
     }
@@ -2020,15 +2073,18 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
         const ARPAEstimatedState& thisEstimate = arpaContacts[i].estimate;
 
 
-        if (!thisEstimate.stationary && thisEstimate.range <= getRangeNm() && thisEstimate.range != 0) {
-            //Contact is in range, and not exactly zero, i.e. not valid
-
+        if (!thisEstimate.stationary && thisEstimate.range != 0) {
             //range in pixels
-            irr::f32 contactRangePx = (irr::f32)bitmapWidth/2.0 * thisEstimate.range/getRangeNm();
+            irr::f32 contactRangePx = displayRadius * thisEstimate.range / getRangeNm();
 
-            //Find estimated screen location of contact
-            irr::s32 deltaX = centrePixel + contactRangePx * sin((thisEstimate.bearing+radarOffsetAngle)*RAD_IN_DEG);
-            irr::s32 deltaY = centrePixel - contactRangePx * cos((thisEstimate.bearing+radarOffsetAngle)*RAD_IN_DEG);
+            //Find estimated screen location of contact relative to own ship origin
+            irr::s32 deltaX = static_cast<irr::s32>(ownOriginX + contactRangePx * sin((thisEstimate.bearing+radarOffsetAngle)*RAD_IN_DEG));
+            irr::s32 deltaY = static_cast<irr::s32>(ownOriginY - contactRangePx * cos((thisEstimate.bearing+radarOffsetAngle)*RAD_IN_DEG));
+
+            // Check if inside display circle
+            irr::f32 dispDx = static_cast<irr::f32>(deltaX) - displayCentre;
+            irr::f32 dispDy = static_cast<irr::f32>(deltaY) - displayCentre;
+            if (dispDx * dispDx + dispDy * dispDy <= displayRadiusSq) {
 
             //Show contact on screen
             drawCircle(radarImageOverlaid,deltaX,deltaY,radarRadiusPx/40,brill(irr::video::SColor(255,255,255,255), brilliance)); //Draw circle around contact
@@ -2066,20 +2122,21 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
                 adjustedVectorZ = newZ;
             }
 
-            irr::s32 headingVectorX = Utilities::round(((irr::f32)bitmapWidth/2.0)   * adjustedVectorX * 60 * vectorLengthMinutes / (M_IN_NM * getRangeNm())); //Vector length in pixels
-            irr::s32 headingVectorY = Utilities::round(((irr::f32)bitmapWidth/2.0)*-1* adjustedVectorZ * 60 * vectorLengthMinutes / (M_IN_NM * getRangeNm()));
+            irr::s32 headingVectorX = Utilities::round(displayRadius   * adjustedVectorX * 60 * vectorLengthMinutes / (M_IN_NM * getRangeNm())); //Vector length in pixels
+            irr::s32 headingVectorY = Utilities::round(displayRadius*-1* adjustedVectorZ * 60 * vectorLengthMinutes / (M_IN_NM * getRangeNm()));
 
             //std::cout << headingVectorX << " " << headingVectorY << std::endl;
 
             drawLine(radarImageOverlaid,deltaX,deltaY,deltaX + headingVectorX,deltaY+headingVectorY,brill(irr::video::SColor(255,255,255,255), brilliance));
 
+            }
         }
     }
 
 
 }
 
-void RadarCalculation::drawSector(irr::video::IImage * radarImage,irr::f32 centreX, irr::f32 centreY, irr::f32 innerRadius, irr::f32 outerRadius, irr::f32 startAngle, irr::f32 endAngle, irr::video::SColor colour, irr::f32 ownShipHeading)
+void RadarCalculation::drawSector(irr::video::IImage * radarImage,irr::f32 centreX, irr::f32 centreY, irr::f32 innerRadius, irr::f32 outerRadius, irr::f32 startAngle, irr::f32 endAngle, irr::video::SColor colour, irr::f32 ownShipHeading, irr::f32 displayCentreX, irr::f32 displayCentreY, irr::f32 displayRadiusSq, bool clipToDisplayCircle)
 //draw a bounded sector
 {
 
@@ -2135,8 +2192,16 @@ void RadarCalculation::drawSector(irr::video::IImage * radarImage,irr::f32 centr
                 const irr::f32 localY = j - centreY;
                 const irr::f32 localYSq = localY * localY;
                 const irr::f32 negLocalY = -localY;
+                const irr::f32 dispY = j - displayCentreY;
+                const irr::f32 dispYSq = dispY * dispY;
                 irr::u32* row = data + j * pitchU32;
                 for (irr::s32 i = clampedMinX; i <= clampedMaxX; i++) {
+                    if (clipToDisplayCircle) {
+                        const irr::f32 dispX = i - displayCentreX;
+                        if (dispX * dispX + dispYSq > displayRadiusSq) {
+                            continue;
+                        }
+                    }
                     const irr::f32 localX = i - centreX;
                     const irr::f32 localRadiusSqr = localX * localX + localYSq;
                     if (localRadiusSqr >= innerRadiusSqr && localRadiusSqr <= outerRadiusSqr) {
@@ -2151,7 +2216,15 @@ void RadarCalculation::drawSector(irr::video::IImage * radarImage,irr::f32 centr
         for (irr::s32 i = clampedMinX; i <= clampedMaxX; i++) {
             irr::f32 localX = i - centreX; //position referred to centre
             irr::f32 localXSq = localX * localX;
+            const irr::f32 dispX = i - displayCentreX;
+            const irr::f32 dispXSq = dispX * dispX;
             for (irr::s32 j = clampedMinY; j <= clampedMaxY; j++) {
+                if (clipToDisplayCircle) {
+                    const irr::f32 dispY = j - displayCentreY;
+                    if (dispXSq + dispY * dispY > displayRadiusSq) {
+                        continue;
+                    }
+                }
                 irr::f32 localY = j - centreY; //position referred to centre
                 irr::f32 localRadiusSqr = localXSq + localY * localY;
                 if (localRadiusSqr >= innerRadiusSqr && localRadiusSqr <= outerRadiusSqr) {

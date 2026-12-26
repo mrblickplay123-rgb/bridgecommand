@@ -282,6 +282,8 @@ public:
     void setRadarNorthUp();
     void setRadarCourseUp();
     void setRadarHeadUp();
+    void setRadarOffCentreFraction(irr::f32 fraction);
+    irr::f32 getRadarOffCentreFraction() const;
     void changeRadarColourChoice();
     int getArpaMode() const;
     void setArpaMode(int mode);

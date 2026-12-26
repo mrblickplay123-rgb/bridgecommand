@@ -149,6 +149,8 @@ class RadarCalculation
         void setHeadUp();
         bool getHeadUp() const; //Head or course up
         bool getStabilised() const;
+        void setOffCentreFraction(irr::f32 fraction);
+        irr::f32 getOffCentreFraction() const;
 		void toggleRadarOn();
         bool isRadarOn() const;
 		int getArpaMode() const;
@@ -217,6 +219,9 @@ class RadarCalculation
         //Radar config
         bool headUp;
         bool stabilised;
+        irr::f32 offCentreFraction;
+        irr::f32 lastEffectiveRangeScale;
+        static constexpr irr::f32 MAX_OFF_CENTRE_FRACTION = 0.66f;
         irr::u32 radarRadiusPx;
         bool radarScreenStale;
         bool trueVectors;
@@ -243,7 +248,7 @@ class RadarCalculation
         irr::f32 radarNoise(irr::f32 radarNoiseLevel, irr::f32 radarSeaClutter, irr::f32 radarRainClutter, irr::f32 weather, irr::f32 radarRange,irr::f32 radarBrgDeg, irr::f32 windDirectionDeg, irr::f32 radarInclinationAngle, irr::f32 rainIntensity);
         void render(irr::video::IImage * radarImage, irr::video::IImage * radarImageOverlaid, irr::f32 ownShipHeading, irr::f32 ownShipSpeed);
         irr::f32 rangeAtAngle(irr::f32 checkAngle,irr::f32 centreX, irr::f32 centreZ, irr::f32 heading);
-        void drawSector(irr::video::IImage * radarImage,irr::f32 centreX, irr::f32 centreY, irr::f32 innerRadius, irr::f32 outerRadius, irr::f32 startAngle, irr::f32 endAngle, irr::video::SColor colour, irr::f32 ownShipHeading);
+        void drawSector(irr::video::IImage * radarImage,irr::f32 centreX, irr::f32 centreY, irr::f32 innerRadius, irr::f32 outerRadius, irr::f32 startAngle, irr::f32 endAngle, irr::video::SColor colour, irr::f32 ownShipHeading, irr::f32 displayCentreX, irr::f32 displayCentreY, irr::f32 displayRadiusSq, bool clipToDisplayCircle);
         void drawLine(irr::video::IImage * radarImage, irr::f32 startX, irr::f32 startY, irr::f32 endX, irr::f32 endY, irr::video::SColor colour);//Try with f32 as inputs so we can do interpolation based on the theoretical start and end
         void drawCircle(irr::video::IImage * radarImage, irr::f32 centreX, irr::f32 centreY, irr::f32 radius, irr::video::SColor colour);//Try with f32 as inputs so we can do interpolation based on the theoretical start and end
         bool isPointInEllipse(irr::f32 pointX, irr::f32 pointZ, irr::f32 centreX, irr::f32 centreZ, irr::f32 width, irr::f32 length, irr::f32 angle);

@@ -77,6 +77,7 @@ struct GUIData {
     bool collided;
     bool headUp;
     bool stabilised;
+    irr::f32 radarOffCentreFraction;
     bool pump1On;
     bool pump2On;
 // DEE_NOV22 Azimuth Drive related gui items
@@ -140,6 +141,7 @@ public:
         GUI_ID_RADAR_CLUTTER_SCROLL_BAR,
         GUI_ID_RADAR_RAIN_SCROLL_BAR,
         GUI_ID_RADAR_BRILL_SCROLL_BAR,
+        GUI_ID_RADAR_OFFCENTRE_SCROLL_BAR,
         GUI_ID_RADAR_EBL_LEFT_BUTTON,
         GUI_ID_RADAR_EBL_RIGHT_BUTTON,
         GUI_ID_RADAR_EBL_UP_BUTTON,
@@ -303,6 +305,7 @@ private:
     irr::gui::IGUIScrollBar* radarClutterScrollbar;
     irr::gui::IGUIScrollBar* radarRainScrollbar;
     irr::gui::IGUIScrollBar* radarBrillScrollbar;
+    irr::gui::IGUIScrollBar* radarOffCentreScrollbar;
 
     irr::gui::IGUIRectangle* largeRadarControls; //Parent rectangle for large radar controls
     irr::gui::IGUIRectangle* largeRadarPIControls; //Parent for PI controls on large radar
@@ -310,6 +313,7 @@ private:
     irr::gui::IGUIScrollBar* radarClutterScrollbar2; //For large radar
     irr::gui::IGUIScrollBar* radarRainScrollbar2; //For large radar
     irr::gui::IGUIScrollBar* radarBrillScrollbar2; //For large radar
+    irr::gui::IGUIScrollBar* radarOffCentreScrollbar2; //For large radar
 
     irr::gui::IGUIButton* eblLeftButton2;
     irr::gui::IGUIButton* eblRightButton2;
@@ -384,6 +388,7 @@ private:
     irr::f32 guiRadarCursorRangeNm;
     bool radarHeadUp;
     bool radarStabilised;
+    irr::f32 guiRadarOffCentreFraction;
     bool radarLarge;
     irr::core::rect<irr::s32> radarLargeRect;
     irr::s32 largeRadarScreenCentreX;
