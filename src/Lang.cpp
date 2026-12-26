@@ -27,6 +27,12 @@ Lang::Lang(std::string language)
 
 irr::core::stringw Lang::translate(std::string phraseName)
 {
+    // Return cached translation if already looked up
+    std::unordered_map<std::string, irr::core::stringw>::const_iterator it = translationCache.find(phraseName);
+    if (it != translationCache.end()) {
+        return it->second;
+    }
+
     //Look up
     std::wstring translatedPhrase = IniFile::iniFileToWString(languageFileName, phraseName);
     //Fall back
@@ -36,6 +42,7 @@ irr::core::stringw Lang::translate(std::string phraseName)
             wchar_t degSymbolChar = 176;
             irr::core::stringw degSymbolString = L"";
             degSymbolString.append(degSymbolChar);
+            translationCache.emplace(std::move(phraseName), degSymbolString);
             return degSymbolString;
         } else {
             std::cout << "Translation for " << phraseName << " not found in " << languageFileName << std::endl;
@@ -54,6 +61,7 @@ irr::core::stringw Lang::translate(std::string phraseName)
 
     //convert to stringw
     irr::core::stringw returnPhrase(translatedPhrase.c_str());
+    translationCache.emplace(std::move(phraseName), returnPhrase);
 
     return returnPhrase;
 }

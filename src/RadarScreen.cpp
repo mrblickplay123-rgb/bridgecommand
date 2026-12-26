@@ -106,16 +106,17 @@ void RadarScreen::update(irr::video::IImage* radarImage)
         void* texData = oldTexture->lock(irr::video::ETLM_WRITE_ONLY);
         void* imgData = radarImage->getData();
         if (texData && imgData) {
-            const irr::u32 copyHeight = radarImage->getDimension().Height;
+            const irr::u32 fullHeight = radarImage->getDimension().Height;
+            const irr::u32 activeDim = (radarRadiusPx > 0 && radarRadiusPx * 2 < fullHeight) ? (radarRadiusPx * 2) : fullHeight;
             const irr::u32 imgPitch = radarImage->getPitch();
             const irr::u32 texPitch = oldTexture->getPitch();
             const irr::u8* src = static_cast<const irr::u8*>(imgData);
             irr::u8* dst = static_cast<irr::u8*>(texData);
             if (imgPitch == texPitch) {
-                std::memcpy(dst, src, static_cast<std::size_t>(imgPitch) * copyHeight);
+                std::memcpy(dst, src, static_cast<std::size_t>(imgPitch) * activeDim);
             } else {
                 const irr::u32 rowBytes = (imgPitch < texPitch) ? imgPitch : texPitch;
-                for (irr::u32 y = 0; y < copyHeight; y++) {
+                for (irr::u32 y = 0; y < activeDim; y++) {
                     std::memcpy(dst + static_cast<std::size_t>(y) * texPitch,
                                 src + static_cast<std::size_t>(y) * imgPitch,
                                 rowBytes);
@@ -123,11 +124,13 @@ void RadarScreen::update(irr::video::IImage* radarImage)
             }
         }
         if (texData) { oldTexture->unlock(); }
-        oldTexture->regenerateMipMapLevels();
         oldTexture = 0; // Keep the reused texture alive
     } else {
-        //make texture from image and apply to the screen
-        radarScreen->setMaterialTexture(0,driver->addTexture("RadarImage",radarImage));
+        // Disable mipmap generation for the dynamic 2D radar texture to avoid per-frame mipmap rebuild cost
+        const bool oldMipMapFlag = driver->getTextureCreationFlag(irr::video::ETCF_CREATE_MIP_MAPS);
+        driver->setTextureCreationFlag(irr::video::ETCF_CREATE_MIP_MAPS, false);
+        radarScreen->setMaterialTexture(0, driver->addTexture("RadarImage", radarImage));
+        driver->setTextureCreationFlag(irr::video::ETCF_CREATE_MIP_MAPS, oldMipMapFlag);
     }
     }{ IPROF("Scale texture");
     //Scale the texture to get 1:1 image to screen pixel mapping
@@ -144,6 +147,21 @@ void RadarScreen::update(irr::video::IImage* radarImage)
     }
     }
 
+}
+
+void RadarScreen::draw2D(const irr::core::rect<irr::s32>& destRect) const
+{
+    if (!driver || !radarScreen || radarScreen->getMaterialCount() == 0) {
+        return;
+    }
+    irr::video::ITexture* tex = radarScreen->getMaterial(0).getTexture(0);
+    if (!tex) {
+        return;
+    }
+    const irr::core::dimension2d<irr::u32>& texSize = tex->getOriginalSize();
+    const irr::u32 srcDim = (radarRadiusPx > 0 && radarRadiusPx * 2 < texSize.Width) ? (radarRadiusPx * 2) : texSize.Width;
+    const irr::core::rect<irr::s32> srcRect(0, 0, static_cast<irr::s32>(srcDim), static_cast<irr::s32>(srcDim));
+    driver->draw2DImage(tex, destRect, srcRect, 0, 0, false);
 }
 
 irr::scene::ISceneNode* RadarScreen::getSceneNode() const

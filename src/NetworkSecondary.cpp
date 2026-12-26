@@ -141,8 +141,8 @@ void NetworkSecondary::update()
         return;
     }
 
-    /* Wait up to 10 milliseconds for an event. */
-    while (enet_host_service (server, & event, 10) > 0) {
+    /* Poll without blocking the frame loop. */
+    while (enet_host_service (server, & event, 0) > 0) {
         switch (event.type) {
             case ENET_EVENT_TYPE_CONNECT:
                 /* Store any relevant client information here. */

@@ -38,6 +38,11 @@
 GUIMain::GUIMain()
     : lastPump1State(-1),
       lastPump2State(-1),
+      arpaListDirty(true),
+      lastArpaSelectedItem(-2),
+      lastArpaSelectedItem2(-2),
+      lastArpaListVisible(false),
+      lastArpaList2Visible(false),
       lastDataDisplayText(),
       lastRadarDisplayText()
 {
@@ -48,6 +53,11 @@ void GUIMain::load(irr::IrrlichtDevice* device, Lang* language, std::vector<std:
     {
         lastPump1State = -1;
         lastPump2State = -1;
+        arpaListDirty = true;
+        lastArpaSelectedItem = -2;
+        lastArpaSelectedItem2 = -2;
+        lastArpaListVisible = false;
+        lastArpaList2Visible = false;
         lastDataDisplayText = L"";
         lastRadarDisplayText = L"";
 
@@ -1264,8 +1274,28 @@ guiTideHeight = guiData->tideHeight;
         }
         this->guiRadarCursorRangeNm = guiData->guiRadarCursorRangeNm;
 
-        //Update ARPA data
-        arpaContactStates = guiData->arpaContactStates;
+        //Update ARPA data: detect changes before swapping to avoid unnecessary copies and GUI rebuilds
+        bool arpaChanged = (guiData->arpaContactStates.size() != arpaContactStates.size());
+        if (!arpaChanged) {
+            for (size_t i = 0; i < arpaContactStates.size(); ++i) {
+                const ARPAEstimatedState& a = arpaContactStates[i];
+                const ARPAEstimatedState& b = guiData->arpaContactStates[i];
+                if (a.stationary != b.stationary ||
+                    a.contactType != b.contactType ||
+                    (a.range == 0) != (b.range == 0) ||
+                    a.cpa != b.cpa ||
+                    a.tcpa != b.tcpa ||
+                    a.absHeading != b.absHeading ||
+                    a.speed != b.speed) {
+                    arpaChanged = true;
+                    break;
+                }
+            }
+        }
+        if (arpaChanged) {
+            arpaContactStates.swap(guiData->arpaContactStates);
+            arpaListDirty = true;
+        }
         setARPAList(guiData->arpaListSelection);
 
         //Update rudder pump indicators (only when state changes)
@@ -1462,158 +1492,127 @@ guiTideHeight = guiData->tideHeight;
         }
 
         //Use guiCPAs and guiTCPAs to display ARPA data
-        //Todo: Store current position and reset here
+        //Update ARPA lists/texts only when data, selection, or visibility changes
         irr::s32 selectedItem = arpaList->getSelected();
         irr::s32 selectedItem2 = arpaList2->getSelected();
-        irr::s32 selectedPosition = 0;
-        irr::s32 selectedPosition2 =0;
-        if (arpaList->getVerticalScrollBar()) {selectedPosition=arpaList->getVerticalScrollBar()->getPos();}
-        if (arpaList2->getVerticalScrollBar()) {selectedPosition2=arpaList2->getVerticalScrollBar()->getPos();}
-        arpaList->clear();
-        arpaList2->clear();
-        arpaText->clear();
-        arpaText2->clear();
+        const bool arpaVisible = arpaList->isVisible();
+        const bool arpa2Visible = arpaList2->isVisible();
+        const bool needArpaRebuild = (arpaVisible || arpa2Visible) && (
+            arpaListDirty ||
+            selectedItem != lastArpaSelectedItem ||
+            selectedItem2 != lastArpaSelectedItem2 ||
+            arpaVisible != lastArpaListVisible ||
+            arpa2Visible != lastArpaList2Visible);
 
-        //if (guiCPAs.size() == guiTCPAs.size() && guiCPAs.size() == guiARPAspeeds.size() && guiCPAs.size() == guiARPAheadings.size()) {
-        for (unsigned int i = 0; i < arpaContactStates.size(); i++) {
-
-            //Convert TCPA from decimal minutes into minutes and seconds.
-            //TODO: Filter list based on risk?
-
-            // If stationary, show placeholder only
-            if (arpaContactStates.at(i).stationary) {
-                displayText = language->translate("untracked");
-                arpaList->addItem(displayText.c_str());
-                arpaList2->addItem(displayText.c_str());
-                continue;
+        if (needArpaRebuild) {
+            irr::s32 selectedPosition = 0;
+            irr::s32 selectedPosition2 = 0;
+            if (arpaVisible) {
+                if (arpaList->getVerticalScrollBar()) { selectedPosition = arpaList->getVerticalScrollBar()->getPos(); }
+                arpaList->clear();
+                arpaText->clear();
+            }
+            if (arpa2Visible) {
+                if (arpaList2->getVerticalScrollBar()) { selectedPosition2 = arpaList2->getVerticalScrollBar()->getPos(); }
+                arpaList2->clear();
+                arpaText2->clear();
             }
 
-            displayText = L"";
+            const irr::core::stringw strUntracked = language->translate("untracked");
+            const irr::core::stringw strManualContact = language->translate("manualContact");
+            const irr::core::stringw strArpaContact = language->translate("arpaContact");
+            const irr::core::stringw strCpa = language->translate("cpa");
+            const irr::core::stringw strNm = language->translate("nm");
+            const irr::core::stringw strTcpa = language->translate("tcpa");
+            const irr::core::stringw strPast = language->translate("past");
+            const irr::core::stringw strDeg = language->translate("deg");
 
-            irr::f32 tcpa = arpaContactStates.at(i).tcpa;
-            irr::f32 cpa  = arpaContactStates.at(i).cpa;
-            irr::u32 arpahdg = round(arpaContactStates.at(i).absHeading);
-            irr::u32 arpaspd = round(arpaContactStates.at(i).speed);
+            for (unsigned int i = 0; i < arpaContactStates.size(); i++) {
+                const ARPAEstimatedState& state = arpaContactStates[i];
 
-            irr::u32 tcpaMins = floor(tcpa);
-            irr::u32 tcpaSecs = floor(60*(tcpa - tcpaMins));
-
-            irr::core::stringw tcpaDisplayMins = irr::core::stringw(tcpaMins);
-            if (tcpaDisplayMins.size() == 1) {
-                irr::core::stringw zeroPadded = L"0";
-                zeroPadded.append(tcpaDisplayMins);
-                tcpaDisplayMins = zeroPadded;
-            }
-
-            irr::core::stringw tcpaDisplaySecs = irr::core::stringw(tcpaSecs);
-            if (tcpaDisplaySecs.size() == 1) {
-                irr::core::stringw zeroPadded = L"0";
-                zeroPadded.append(tcpaDisplaySecs);
-                tcpaDisplaySecs = zeroPadded;
-            }
-
-            if (arpaContactStates.at(i).contactType == CONTACT_MANUAL) {
-                displayText.append(language->translate("manualContact"));
-            } else {
-                displayText.append(language->translate("arpaContact"));
-            }
-            displayText.append(L" ");
-            displayText.append(irr::core::stringw(i+1)); //Contact ID (1,2,...)
-            displayText.append(L":");
-
-            arpaList->addItem(displayText.c_str());
-            arpaList2->addItem(displayText.c_str());
-
-            if ( i==selectedItem || i==selectedItem2 ) {
-                //Show arpa details
-
-                if (arpaContactStates.at(i).range == 0) {
-                    // Exactly 0 means untracked
-                    displayText = language->translate("untracked");
-                    if (i==selectedItem) {
-                        arpaText->addItem(displayText.c_str());
-                    }
-                    if (i==selectedItem2) {
-                        arpaText2->addItem(displayText.c_str());
-                    }
-                } else {
-                    //CPA
-                    displayText = L"";
-                    displayText.append(language->translate("cpa"));
-                    displayText.append(L":");
-                    displayText.append(f32To2dp(cpa).c_str());
-                    displayText.append(language->translate("nm"));
-                    //Add to the correct box
-                    if (i==selectedItem) {
-                        arpaText->addItem(displayText.c_str());
-                    }
-                    if (i==selectedItem2) {
-                        arpaText2->addItem(displayText.c_str());
-                    }
-
-                    //TCPA
-                    displayText = L"";
-                    displayText.append(language->translate("tcpa"));
-                    displayText.append(L":");
-                    if (tcpa >= 0) {
-                        displayText.append(tcpaDisplayMins);
-                        displayText.append(L":");
-                        displayText.append(tcpaDisplaySecs);
-                    } else {
-                        displayText.append(L" ");
-                        displayText.append(language->translate("past"));
-                    }
-                    //Add to the correct box
-                    if (i==selectedItem) {
-                        arpaText->addItem(displayText.c_str());
-                    }
-                    if (i==selectedItem2) {
-                        arpaText2->addItem(displayText.c_str());
-                    }
-
-                    //Heading and speed
-                    //Pad heading to three decimals
-                    irr::core::stringw headingText = irr::core::stringw(arpahdg);
-                    if (headingText.size() == 1) {
-                        irr::core::stringw zeroPadded = L"00";
-                        zeroPadded.append(headingText);
-                        headingText = zeroPadded;
-                    }
-                    else if (headingText.size() == 2) {
-                        irr::core::stringw zeroPadded = L"0";
-                        zeroPadded.append(headingText);
-                        headingText = zeroPadded;
-                    }
-                    displayText = L"";
-                    displayText.append(headingText);
-                    displayText.append(language->translate("deg"));
-                    displayText.append(L" ");
-                    displayText.append(irr::core::stringw(arpaspd));
-                    displayText.append(L" kts");
-                    //Add to the correct box
-                    if (i==selectedItem) {
-                        arpaText->addItem(displayText.c_str());
-                    }
-                    if (i==selectedItem2) {
-                        arpaText2->addItem(displayText.c_str());
-                    }
+                // If stationary, show placeholder only
+                if (state.stationary) {
+                    if (arpaVisible) { arpaList->addItem(strUntracked.c_str()); }
+                    if (arpa2Visible) { arpaList2->addItem(strUntracked.c_str()); }
+                    continue;
                 }
 
+                displayText = (state.contactType == CONTACT_MANUAL) ? strManualContact : strArpaContact;
+                displayText.append(L" ");
+                displayText.append(irr::core::stringw(i + 1)); //Contact ID (1,2,...)
+                displayText.append(L":");
+
+                if (arpaVisible) { arpaList->addItem(displayText.c_str()); }
+                if (arpa2Visible) { arpaList2->addItem(displayText.c_str()); }
+
+                const bool showDetails1 = arpaVisible && (static_cast<irr::s32>(i) == selectedItem);
+                const bool showDetails2 = arpa2Visible && (static_cast<irr::s32>(i) == selectedItem2);
+                if (showDetails1 || showDetails2) {
+                    if (state.range == 0) {
+                        // Exactly 0 means untracked
+                        if (showDetails1) { arpaText->addItem(strUntracked.c_str()); }
+                        if (showDetails2) { arpaText2->addItem(strUntracked.c_str()); }
+                    } else {
+                        const irr::f32 tcpa = state.tcpa;
+                        const irr::f32 cpa  = state.cpa;
+                        const irr::u32 arpahdg = static_cast<irr::u32>(round(state.absHeading));
+                        const irr::u32 arpaspd = static_cast<irr::u32>(round(state.speed));
+
+                        //CPA
+                        displayText = strCpa;
+                        displayText.append(L":");
+                        displayText.append(f32To2dp(cpa).c_str());
+                        displayText.append(strNm);
+                        if (showDetails1) { arpaText->addItem(displayText.c_str()); }
+                        if (showDetails2) { arpaText2->addItem(displayText.c_str()); }
+
+                        //TCPA
+                        displayText = strTcpa;
+                        displayText.append(L":");
+                        if (tcpa >= 0) {
+                            const irr::u32 tcpaMins = static_cast<irr::u32>(floor(tcpa));
+                            const irr::u32 tcpaSecs = static_cast<irr::u32>(floor(60 * (tcpa - tcpaMins)));
+                            wchar_t buf[32];
+                            swprintf(buf, sizeof(buf) / sizeof(buf[0]), L"%02u:%02u", tcpaMins, tcpaSecs);
+                            displayText.append(buf);
+                        } else {
+                            displayText.append(L" ");
+                            displayText.append(strPast);
+                        }
+                        if (showDetails1) { arpaText->addItem(displayText.c_str()); }
+                        if (showDetails2) { arpaText2->addItem(displayText.c_str()); }
+
+                        //Heading and speed
+                        wchar_t hdgSpdBuf[64];
+                        swprintf(hdgSpdBuf, sizeof(hdgSpdBuf) / sizeof(hdgSpdBuf[0]), L"%03u%ls %u kts", arpahdg, strDeg.c_str(), arpaspd);
+                        if (showDetails1) { arpaText->addItem(hdgSpdBuf); }
+                        if (showDetails2) { arpaText2->addItem(hdgSpdBuf); }
+                    }
+                }
             }
 
-        }
-        //}
-        if (selectedItem > -1 && (irr::s32)arpaList->getItemCount()>selectedItem) {
-            arpaList->setSelected(selectedItem);
-        }
-        if (selectedItem2 > -1 && (irr::s32)arpaList2->getItemCount()>selectedItem2) {
-            arpaList2->setSelected(selectedItem2);
-        }
-        if(arpaList->getVerticalScrollBar()) {
-            arpaList->getVerticalScrollBar()->setPos(selectedPosition);
-        }
-        if(arpaList2->getVerticalScrollBar()) {
-            arpaList2->getVerticalScrollBar()->setPos(selectedPosition2);
+            if (arpaVisible) {
+                if (selectedItem > -1 && (irr::s32)arpaList->getItemCount() > selectedItem) {
+                    arpaList->setSelected(selectedItem);
+                }
+                if (arpaList->getVerticalScrollBar()) {
+                    arpaList->getVerticalScrollBar()->setPos(selectedPosition);
+                }
+            }
+            if (arpa2Visible) {
+                if (selectedItem2 > -1 && (irr::s32)arpaList2->getItemCount() > selectedItem2) {
+                    arpaList2->setSelected(selectedItem2);
+                }
+                if (arpaList2->getVerticalScrollBar()) {
+                    arpaList2->getVerticalScrollBar()->setPos(selectedPosition2);
+                }
+            }
+
+            arpaListDirty = false;
+            lastArpaSelectedItem = selectedItem;
+            lastArpaSelectedItem2 = selectedItem2;
+            lastArpaListVisible = arpaVisible;
+            lastArpaList2Visible = arpa2Visible;
         }
 
 

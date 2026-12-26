@@ -298,6 +298,7 @@ public:
     void setBrilliance(irr::f32 brilliance);
     void setMainCameraActive();
     void setRadarCameraActive();
+    void drawRadar2D(const irr::core::rect<irr::s32>& destRect) const;
     void updateViewport(irr::f32 aspect);
     void setMouseDown(bool isMouseDown);
     void setZoom(bool zoomOn);

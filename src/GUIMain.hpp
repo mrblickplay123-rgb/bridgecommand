@@ -431,6 +431,11 @@ private:
 
     int lastPump1State;
     int lastPump2State;
+    bool arpaListDirty;
+    irr::s32 lastArpaSelectedItem;
+    irr::s32 lastArpaSelectedItem2;
+    bool lastArpaListVisible;
+    bool lastArpaList2Visible;
     irr::core::stringw lastDataDisplayText;
     irr::core::stringw lastRadarDisplayText;
 

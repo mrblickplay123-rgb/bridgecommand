@@ -422,6 +422,18 @@ int main(int argc, char ** argv)
     IPROF_FUNC;
     #endif
 
+    #ifdef _WIN32
+    // Prevent Windows DWM DPI virtualization from scaling the window and clipping UI on HiDPI displays.
+    typedef BOOL (WINAPI *SetProcessDPIAwareFunc)();
+    HMODULE user32 = GetModuleHandleA("user32.dll");
+    if (user32) {
+        SetProcessDPIAwareFunc setDpiAware = reinterpret_cast<SetProcessDPIAwareFunc>(GetProcAddress(user32, "SetProcessDPIAware"));
+        if (setDpiAware) {
+            setDpiAware();
+        }
+    }
+    #endif
+
     #ifdef FOR_DEB
     chdir("/usr/share/bridgecommand");
     #endif // FOR_DEB
@@ -1354,17 +1366,13 @@ int main(int argc, char ** argv)
         bool fullScreenRadar = guiMain.getLargeRadar();
         { IPROF("Render radar");
         if (model.isRadarOn()) {
-            //radar view portion
+            // Draw radar texture directly in 2D instead of invoking a second full smgr->drawAll()
             if (graphicsHeight>graphicsHeight3d && (guiMain.getShowInterface() || fullScreenRadar)) {
-                model.setWaterVisible(false); //Hide the reflecting water, as this updates itself on drawAll()
                 if (fullScreenRadar) {
-                    driver->setViewPort(guiMain.getLargeRadarRect());
+                    model.drawRadar2D(guiMain.getLargeRadarRect());
                 } else {
-                    driver->setViewPort(guiMain.getSmallRadarRect());
+                    model.drawRadar2D(guiMain.getSmallRadarRect());
                 }
-                model.setRadarCameraActive();
-                smgr->drawAll();
-                model.setWaterVisible(true); //Re-show the water
             }
         }
 

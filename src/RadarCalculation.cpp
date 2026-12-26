@@ -30,6 +30,7 @@
 
 #include <iostream>
 #include <cmath>
+#include <cstring>
 #include <cstdlib> //For rand()
 #include <algorithm> //For sort()
 
@@ -838,6 +839,10 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
     const irr::f32 maxSTCdistance = 8.0f * M_IN_NM * radarSeaClutterReduction / 100.0f;
     const irr::f32 radarBaseGain = 500000.0f * (8.0f * std::pow(radarGain / 100.0f, 4));
     const irr::f32 invTwoEarthRad = 1.0f / (2.0f * EARTH_RAD_M * EARTH_RAD_CORRECTION);
+    const irr::f32 maxScanRange = cellLength * (static_cast<irr::f32>(rangeResolution) + 0.5f);
+
+    std::vector<std::size_t> activeContacts;
+    activeContacts.reserve(radarData.size());
 
     for(irr::u32 i = 0; i<scansPerLoop;i++) { //Start of repeatable scan section
 
@@ -853,6 +858,29 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
         const irr::f32 cosMinAngle = std::cos(minCellAngle * irr::core::DEGTORAD);
         const irr::f32 sinMaxAngle = std::sin(maxCellAngle * irr::core::DEGTORAD);
         const irr::f32 cosMaxAngle = std::cos(maxCellAngle * irr::core::DEGTORAD);
+
+        // Pre-filter contacts that can possibly intersect this scan beam
+        activeContacts.clear();
+        for (std::size_t ci = 0; ci < radarData.size(); ++ci) {
+            const RadarData& c = radarData[ci];
+            const bool sartActive = c.SART && (c.SARTtimeStamp > 0) && (absoluteTime - c.SARTtimeStamp <= maxTimeForSARTDetected);
+            if (sartActive) {
+                activeContacts.push_back(ci);
+                continue;
+            }
+            const irr::f32 maxDim = std::fmax(c.width, c.length);
+            if (c.minRange > maxScanRange + maxDim && (c.range - maxDim) > maxScanRange) {
+                continue;
+            }
+            const bool nearOwnShip = (c.range <= maxDim * 1.5f + cellLength);
+            if (nearOwnShip ||
+                Angles::isAngleBetween(c.angle, minCellAngle, maxCellAngle) ||
+                Angles::isAngleBetween(c.minAngle, minCellAngle, maxCellAngle) ||
+                Angles::isAngleBetween(c.maxAngle, minCellAngle, maxCellAngle) ||
+                (Angles::normaliseAngle(c.minAngle - minCellAngle) > 270.0f && Angles::normaliseAngle(c.maxAngle - maxCellAngle) < 90.0f)) {
+                activeContacts.push_back(ci);
+            }
+        }
 
         irr::f32 scanSlope = -0.5; //Slope at start of scan (in metres/metre) - Make slightly negative so vessel contacts close in get detected
         
@@ -892,16 +920,18 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
             //Calculate noise
             irr::f32 localNoise = radarNoise(radarNoiseLevel,radarSeaClutter,radarRainClutter,weather,localRange,currentScanAngle,0,scanSlope,rain); //FIXME: Needs wind direction
 
-            //Scan other contacts here
-            for(unsigned int thisContact = 0; thisContact<radarData.size(); thisContact++) {
+            //Scan pre-filtered contacts for this beam
+            for (std::size_t activeIdx = 0; activeIdx < activeContacts.size(); ++activeIdx) {
+                const std::size_t thisContact = activeContacts[activeIdx];
+                const RadarData& contact = radarData[thisContact];
                 
                 // Extra check for SART contacts
-                if (radarData.at(thisContact).SART &&
-                    (radarData.at(thisContact).SARTtimeStamp > 0) &&
-                    (absoluteTime - radarData.at(thisContact).SARTtimeStamp <= maxTimeForSARTDetected)) 
+                if (contact.SART &&
+                    (contact.SARTtimeStamp > 0) &&
+                    (absoluteTime - contact.SARTtimeStamp <= maxTimeForSARTDetected)) 
                 {
                     // Relative angle in range -180 to 180 degrees
-                    irr::f32 relativeSARTAngle = currentScanAngle - radarData.at(thisContact).angle;
+                    irr::f32 relativeSARTAngle = currentScanAngle - contact.angle;
                     if (relativeSARTAngle > 180) {
                         relativeSARTAngle -= 360;
                     }
@@ -909,25 +939,34 @@ void RadarCalculation::scan(irr::core::vector3d<int64_t> offsetPosition, const T
                         relativeSARTAngle += 360;
                     }
 
-                    scanArray[currentScanLine][currentStep] += getSARTStrength(radarFactorSART, radarData.at(thisContact).range, localRange, relativeSARTAngle);
+                    scanArray[currentScanLine][currentStep] += getSARTStrength(radarFactorSART, contact.range, localRange, relativeSARTAngle);
                 }
 
-                irr::f32 contactHeightAboveLine = (radarData.at(thisContact).height - radarScannerHeight - dropWithCurvature) - scanSlope*localRange;
+                irr::f32 contactHeightAboveLine = (contact.height - radarScannerHeight - dropWithCurvature) - scanSlope*localRange;
                 if (contactHeightAboveLine > 0) {
+                    // Quick range reject before running ellipse trig checks
+                    const irr::f32 maxDim = std::fmax(contact.width, contact.length);
+                    if (contact.maxRange + maxDim < minCellRange && contact.range + maxDim < minCellRange) {
+                        continue;
+                    }
+                    if (contact.minRange - maxDim > maxCellRange && contact.range - maxDim > maxCellRange) {
+                        continue;
+                    }
+
                     //Contact would be visible if in this cell. Check if it is
                     
                     //Ellipse based check - check if any corner point of the cell is within the contact ellipse. If so, then it's definitely visible. If not, fall back to old checks
                     bool contactEllipseFound = false;
                     
-                    if (isPointInEllipse(relX, relZ, radarData.at(thisContact).relX, radarData.at(thisContact).relZ, radarData.at(thisContact).width, radarData.at(thisContact).length, radarData.at(thisContact).heading)) {
+                    if (isPointInEllipse(relX, relZ, contact.relX, contact.relZ, contact.width, contact.length, contact.heading)) {
                         contactEllipseFound = true;
-                    } else if (isPointInEllipse(relXCorner1, relZCorner1, radarData.at(thisContact).relX, radarData.at(thisContact).relZ, radarData.at(thisContact).width, radarData.at(thisContact).length, radarData.at(thisContact).heading)) {
+                    } else if (isPointInEllipse(relXCorner1, relZCorner1, contact.relX, contact.relZ, contact.width, contact.length, contact.heading)) {
                         contactEllipseFound = true;
-                    } else if (isPointInEllipse(relXCorner2, relZCorner2, radarData.at(thisContact).relX, radarData.at(thisContact).relZ, radarData.at(thisContact).width, radarData.at(thisContact).length, radarData.at(thisContact).heading)) {
+                    } else if (isPointInEllipse(relXCorner2, relZCorner2, contact.relX, contact.relZ, contact.width, contact.length, contact.heading)) {
                         contactEllipseFound = true;
-                    } else if (isPointInEllipse(relXCorner3, relZCorner3, radarData.at(thisContact).relX, radarData.at(thisContact).relZ, radarData.at(thisContact).width, radarData.at(thisContact).length, radarData.at(thisContact).heading)) {
+                    } else if (isPointInEllipse(relXCorner3, relZCorner3, contact.relX, contact.relZ, contact.width, contact.length, contact.heading)) {
                         contactEllipseFound = true;
-                    } else if (isPointInEllipse(relXCorner4, relZCorner4, radarData.at(thisContact).relX, radarData.at(thisContact).relZ, radarData.at(thisContact).width, radarData.at(thisContact).length, radarData.at(thisContact).heading)) {
+                    } else if (isPointInEllipse(relXCorner4, relZCorner4, contact.relX, contact.relZ, contact.width, contact.length, contact.heading)) {
                         contactEllipseFound = true;
                     }
                     
@@ -1886,18 +1925,20 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
     irr::f32 centrePixel = (bitmapWidth-1.0)/2.0; //The centre of the bitmap. Normally this will be a fractional number (##.5)
 
     //precalculate cell max/min range for speed outside nested loop
-	static std::vector<irr::f32> cellMinRange;
-	static std::vector<irr::f32> cellMaxRange;
-	if (cellMinRange.size() != rangeResolution) {
-	    cellMinRange.resize(rangeResolution);
-	    cellMaxRange.resize(rangeResolution);
-	    cellMinRange[0] = 0;
-	    cellMaxRange[0] = 0;
-	}
-    const irr::f32 halfWidthOverRange = (bitmapWidth * 0.5f) / static_cast<irr::f32>(rangeResolution);
-    for (irr::u32 currentStep = 1; currentStep < rangeResolution; currentStep++) {
-        cellMinRange[currentStep] = (currentStep - 0.5f) * halfWidthOverRange; //Range in pixels from centre
-        cellMaxRange[currentStep] = (currentStep + 0.5f) * halfWidthOverRange;
+    static std::vector<irr::f32> cellMinRange;
+    static std::vector<irr::f32> cellMaxRange;
+    static irr::u32 lastBitmapWidth = 0;
+    if (cellMinRange.size() != rangeResolution || lastBitmapWidth != bitmapWidth) {
+        cellMinRange.resize(rangeResolution);
+        cellMaxRange.resize(rangeResolution);
+        cellMinRange[0] = 0;
+        cellMaxRange[0] = 0;
+        const irr::f32 halfWidthOverRange = (bitmapWidth * 0.5f) / static_cast<irr::f32>(rangeResolution);
+        for (irr::u32 currentStep = 1; currentStep < rangeResolution; currentStep++) {
+            cellMinRange[currentStep] = (currentStep - 0.5f) * halfWidthOverRange; //Range in pixels from centre
+            cellMaxRange[currentStep] = (currentStep + 0.5f) * halfWidthOverRange;
+        }
+        lastBitmapWidth = bitmapWidth;
     }
 
     const irr::video::SColor fgColour = getRadarForegroundColour();
@@ -1909,22 +1950,19 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
 
     for (int scanLine = 0; scanLine < angularResolution; scanLine++) {
 
-        scanAngle = static_cast<irr::f32>(scanLine) * invAngularRes;
+        //If the sector has changed, draw it. If we're stabilising the picture, need to re-draw all in case the ship's head has changed
+        if (toReplot[scanLine] || stabilised) {
+            scanAngle = static_cast<irr::f32>(scanLine) * invAngularRes;
 
-        irr::f32 cellMinAngle = scanAngle - halfScanStep;
-        irr::f32 cellMaxAngle = scanAngle + halfScanStep;
+            irr::f32 cellMinAngle = scanAngle - halfScanStep;
+            irr::f32 cellMaxAngle = scanAngle + halfScanStep;
 
-        for (irr::u32 currentStep = 1; currentStep<rangeResolution; currentStep++) {
-
-            //If the sector has changed, draw it. If we're stabilising the picture, need to re-draw all in case the ship's head has changed
-            if(toReplot[scanLine] || stabilised)
-            {
-
+            for (irr::u32 currentStep = 1; currentStep < rangeResolution; currentStep++) {
                 if (headUp || scanArrayToPlotPrevious[scanLine][currentStep] != scanArrayToPlot[scanLine][currentStep]) { //If north up, we only need to replot if the previous plot to this sector was different
-                    irr::f32 pixelColour=scanArrayToPlot[scanLine][currentStep];
+                    irr::f32 pixelColour = scanArrayToPlot[scanLine][currentStep];
 
-                    if (pixelColour>1.0) {pixelColour = 1.0;}
-                    if (pixelColour<0)   {pixelColour =   0;}
+                    if (pixelColour > 1.0) { pixelColour = 1.0; }
+                    if (pixelColour < 0)   { pixelColour =   0; }
 
                     //Interpolate colour between foreground and background
                     irr::video::SColor thisColour = fgColour.getInterpolated(bgColour, pixelColour);
@@ -1941,13 +1979,35 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
                     scanArrayToPlotPrevious[scanLine][currentStep] = scanArrayToPlot[scanLine][currentStep]; //Record what we have plotted
                 }
             }
+            //We don't need to replot this line
+            toReplot[scanLine] = false;
         }
-        //We don't need to replot this line
-        toReplot[scanLine]=false;
     }
 
-    //Copy image into overlaid
-    radarImage->copyTo(radarImageOverlaid);
+    // Copy only the active radar region into overlaid using fast memcpy when formats match
+    if (radarImage->getColorFormat() == irr::video::ECF_A8R8G8B8 &&
+        radarImageOverlaid->getColorFormat() == irr::video::ECF_A8R8G8B8 &&
+        radarImage->getDimension() == radarImageOverlaid->getDimension()) {
+        const irr::u32 srcPitch = radarImage->getPitch();
+        const irr::u32 dstPitch = radarImageOverlaid->getPitch();
+        const irr::u8* src = static_cast<const irr::u8*>(radarImage->getData());
+        irr::u8* dst = static_cast<irr::u8*>(radarImageOverlaid->getData());
+        if (src && dst) {
+            const irr::u32 copyRows = (bitmapWidth < radarImage->getDimension().Height) ? bitmapWidth : radarImage->getDimension().Height;
+            if (srcPitch == dstPitch) {
+                std::memcpy(dst, src, static_cast<std::size_t>(srcPitch) * copyRows);
+            } else {
+                const irr::u32 rowBytes = (srcPitch < dstPitch) ? srcPitch : dstPitch;
+                for (irr::u32 y = 0; y < copyRows; ++y) {
+                    std::memcpy(dst + static_cast<std::size_t>(y) * dstPitch,
+                                src + static_cast<std::size_t>(y) * srcPitch,
+                                rowBytes);
+                }
+            }
+        }
+    } else {
+        radarImage->copyTo(radarImageOverlaid);
+    }
 
     //Adjust for head up/course up
     irr::f32 radarOffsetAngle = 0;
@@ -2013,7 +2073,7 @@ void RadarCalculation::render(irr::video::IImage * radarImage, irr::video::IImag
 
     //Draw ARPA stuff here from arpaContacts, into radarImage
     for(unsigned int i = 0; i < arpaContacts.size(); i++) {
-        ARPAEstimatedState thisEstimate = arpaContacts.at(i).estimate;
+        const ARPAEstimatedState& thisEstimate = arpaContacts[i].estimate;
 
 
         if (!thisEstimate.stationary && thisEstimate.range <= getRangeNm() && thisEstimate.range != 0) {

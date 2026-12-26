@@ -1420,6 +1420,11 @@ SimulationModel::~SimulationModel()
         radarCamera.setActive();
     }
 
+    void SimulationModel::drawRadar2D(const irr::core::rect<irr::s32>& destRect) const
+    {
+        radarScreen.draw2D(destRect);
+    }
+
     void SimulationModel::setZoom(bool zoomOn) {
         if (zoomOn) {
             currentZoom = zoomLevel;

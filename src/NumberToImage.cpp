@@ -16,6 +16,7 @@
 
 #include "NumberToImage.hpp"
 #include <array>
+#include <unordered_map>
 
 //using namespace irr;
 
@@ -24,16 +25,30 @@ namespace NumberToImage
 
     const irr::u32 PADDING_PX = 1;
     const irr::video::SColor BG_COLOUR = irr::video::SColor(0,0,0,0);
+    const size_t MAX_COMPOSITE_CACHE_ENTRIES = 256;
 
     namespace
     {
         irr::video::IVideoDriver* cachedDriver = 0;
         std::array<irr::video::IImage*, 10> cachedDigits = {{0,0,0,0,0,0,0,0,0,0}};
         std::array<bool, 10> digitAttempted = {{false,false,false,false,false,false,false,false,false,false}};
+        std::unordered_map<irr::u64, irr::video::IImage*> cachedComposites;
+
+        void clearCompositeCache()
+        {
+            for (std::unordered_map<irr::u64, irr::video::IImage*>::iterator it = cachedComposites.begin();
+                 it != cachedComposites.end(); ++it) {
+                if (it->second) {
+                    it->second->drop();
+                }
+            }
+            cachedComposites.clear();
+        }
     }
 
     void clearCache()
     {
+        clearCompositeCache();
         for (irr::u32 d = 0; d < 10; ++d) {
             if (cachedDigits[d]) {
                 cachedDigits[d]->drop();
@@ -54,10 +69,18 @@ namespace NumberToImage
             return 0;
         }
 
-        // Cache digit images ('0'..'9') per video driver to avoid per-frame disk I/O and PNG decoding.
+        // Cache digit images ('0'..'9') and rendered composites per video driver to avoid per-frame allocations and disk I/O.
         if (cachedDriver != driver) {
             clearCache();
             cachedDriver = driver;
+        }
+
+        const irr::u8 br = static_cast<irr::u8>(255 * brilliance);
+        const irr::u64 cacheKey = (static_cast<irr::u64>(number) << 8) | static_cast<irr::u64>(br);
+        std::unordered_map<irr::u64, irr::video::IImage*>::const_iterator cachedIt = cachedComposites.find(cacheKey);
+        if (cachedIt != cachedComposites.end()) {
+            cachedIt->second->grab(); // Caller owns its reference and calls drop()
+            return cachedIt->second;
         }
 
         irr::core::stringc numberString = irr::core::stringc(number);
@@ -102,7 +125,6 @@ namespace NumberToImage
 
                 numberImage->fill(BG_COLOUR); //Transparent
                 irr::u32 nextXStart = 0;
-                const irr::u8 br = static_cast<irr::u8>(255 * brilliance);
                 const irr::video::SColor tint(255, br, br, br);
 
                 for (irr::u32 character = 0; character < length; character++) {
@@ -113,6 +135,12 @@ namespace NumberToImage
                         nextXStart += dim.Width + PADDING_PX;
                     }
                 }
+
+                if (cachedComposites.size() >= MAX_COMPOSITE_CACHE_ENTRIES) {
+                    clearCompositeCache();
+                }
+                numberImage->grab(); // Keep one reference for the caller; cache owns the original
+                cachedComposites[cacheKey] = numberImage;
                 return numberImage;
             } else {
                 return 0;

@@ -18,6 +18,7 @@
 #define __LANG_HPP_INCLUDED__
 
 #include <string>
+#include <unordered_map>
 #include "irrlicht.h"
 
 class Lang //Start of the 'Model' part of MVC
@@ -28,6 +29,7 @@ public:
     irr::core::stringw translate(std::string phraseName);
 private:
     std::string languageFileName;
+    std::unordered_map<std::string, irr::core::stringw> translationCache;
 
 };
 #endif // __LANG_HPP_INCLUDED__
