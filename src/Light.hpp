@@ -27,11 +27,15 @@ class Light
         void load(irr::scene::ISceneManager* smgr, irr::f32 sunRise, irr::f32 sunSet, irr::scene::ISceneNode* parent);
         void update(irr::f32 scenarioTime, irr::f32 rainFactor = 0.0f);
         irr::video::SColor getLightSColor() const;
+        irr::video::SColor getDirectionalLightColor() const;
+        irr::core::vector3df getSunDirection() const;
         irr::u32 getLightLevel() const;
 
     private:
         irr::u32 lightLevel;
         irr::video::SColor ambientColor;
+        irr::video::SColor directionalColor;
+        irr::core::vector3df sunDirection;
         irr::scene::ISceneManager* smgr;
         irr::f32 sunRise;
         irr::f32 sunSet;

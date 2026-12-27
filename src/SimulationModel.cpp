@@ -141,7 +141,7 @@ SimulationModel::SimulationModel(irr::IrrlichtDevice* dev,
         
 
         //Add terrain: Needs to happen first, so the terrain parameters are available
-        terrain.load(worldPath, smgr, device, modelParameters.limitTerrainResolution);
+        terrain.load(worldPath, smgr, device, modelParameters.limitTerrainResolution, modelParameters.disableShaders);
 
         //sky box/dome
         Sky sky (smgr);
@@ -197,6 +197,7 @@ SimulationModel::SimulationModel(irr::IrrlichtDevice* dev,
 
         //make ambient light
         light.load(smgr,sunRise,sunSet, camera.getSceneNode());
+        terrain.updateShader(light.getLightSColor(), light.getDirectionalLightColor(), light.getSunDirection(), 0.0f);
 
 
         //Load other ships
@@ -1933,6 +1934,7 @@ SimulationModel::~SimulationModel()
         }
         driver->setFog(light.getLightSColor(), irr::video::EFT_FOG_LINEAR , 0.01* appliedVisibilityRange*M_IN_NM, appliedVisibilityRange*M_IN_NM, 0.00003f /*exp fog parameter*/, true, true);
         lightLevel = light.getLightLevel();
+        terrain.updateShader(light.getLightSColor(), light.getDirectionalLightColor(), light.getSunDirection(), tideHeight);
 
         }{ IPROF("Update other ships");
         //update other ship positions etc

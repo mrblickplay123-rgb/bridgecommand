@@ -646,9 +646,11 @@ void MovingWaterSceneNode::render()
             const core::aabbox3df frustumBox = hasFrustum ? frustum->getBoundingBox() : core::aabbox3df();
             const irr::f32 halfTile = tileWidth * 0.5f;
 
-            //Draw multiple copies of tileable water (with frustum culling)
-            for (int j = -10; j<=10; j++) {
-                for (int k = -10; k<=10; k++) {
+            // Expand the animated water coverage to 2 km from the vessel.
+            // Tiles are still frustum-culled before drawing to limit the cost.
+            const int animatedWaterTileRadius = 20;
+            for (int j = -animatedWaterTileRadius; j<=animatedWaterTileRadius; j++) {
+                for (int k = -animatedWaterTileRadius; k<=animatedWaterTileRadius; k++) {
                     const irr::core::vector3df tilePos = basicPosition + irr::core::vector3df(j*tileWidth,0,k*tileWidth);
                     if (hasFrustum) {
                         const core::aabbox3df worldBox(

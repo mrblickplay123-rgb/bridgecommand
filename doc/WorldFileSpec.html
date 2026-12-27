@@ -157,6 +157,7 @@ SeaMaxDepth(2)=44.07
 <ul>
 <li>HeightMap(#): Height map file name (.png, .hdr or .f32)</li>
 <li>Texture(#): Texture file name</li>
+<li>(Optional) DetailTexture(#), DetailTexture2(#), DetailTexture3(#), DetailTexture4(#): Seamless detail texture file names, relative to the world folder. The OpenGL terrain shader blends these into irregular world-space patches; omitted or missing entries use four bundled grass/earth variants. Has no effect when shaders are disabled.</li>
 <li>TerrainLong(#): Longitude of the south west corner of the terrain area (Decimal degrees, East positive)</li>
 <li>TerrainLat(#): Latitude of the south west corner of the terrain area (Decimal degrees, North positive)</li>
 <li>TerrainLongExtent(#): Extent of the terrain in decimal degrees (East-West)</li>

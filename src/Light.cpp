@@ -23,6 +23,10 @@
 //using namespace irr;
 
 Light::Light()
+    : lightLevel(0),
+      ambientColor(255, 64, 64, 64),
+      directionalColor(255, 205, 205, 205),
+      sunDirection(0.0f, 0.5f, -0.8660254f)
 {
     //ctor
 }
@@ -48,11 +52,22 @@ void Light::load(irr::scene::ISceneManager* smgr, irr::f32 sunRise, irr::f32 sun
     //add a directional light
     directionalLight = smgr->addLightSceneNode();
     directionalLight->setLightType(irr::video::ELT_DIRECTIONAL);
-    directionalLight->setRotation(irr::core::vector3df(30,0,0)); //Light from South, 30 deg above horizon
+    const irr::core::vector3df lightRotation(30,0,0);
+    directionalLight->setRotation(lightRotation); //Light from South, 30 deg above horizon
+
+    // Direction from the ground towards the sun, derived from the light rotation
+    // (local -Z of the light, matching Water_ps.glsl's sun direction).
+    irr::core::matrix4 rotationMatrix;
+    rotationMatrix.setRotationDegrees(lightRotation);
+    sunDirection.set(0.0f, 0.0f, -1.0f);
+    rotationMatrix.rotateVect(sunDirection);
+    sunDirection.normalize();
+
     //Set non-varying light data
     irr::video::SLight lightData = directionalLight->getLightData();
     lightData.AmbientColor = irr::video::SColor(255,0,0,0);
     lightData.SpecularColor = irr::video::SColor(255,0,0,0);
+    lightData.DiffuseColor = directionalColor;
     lightData.Radius = 50000;
     directionalLight->setLightData(lightData);
 
@@ -105,13 +120,14 @@ void Light::update(irr::f32 scenarioTime, irr::f32 rainFactor)
     smgr->setAmbientLight(ambientColor);
 
     // Warmer, stronger directional sunlight for crisp terrain relief and coastlines
-    irr::video::SLight lightData = directionalLight->getLightData();
-    lightData.DiffuseColor = irr::video::SColor(
+    directionalColor = irr::video::SColor(
         255,
         clampByte(base * (1.00f + 0.14f * twilight)),
         clampByte(base * (0.98f - 0.02f * twilight)),
         clampByte(base * (0.92f - 0.18f * twilight))
     );
+    irr::video::SLight lightData = directionalLight->getLightData();
+    lightData.DiffuseColor = directionalColor;
     directionalLight->setLightData(lightData);
 
 }
@@ -119,6 +135,16 @@ void Light::update(irr::f32 scenarioTime, irr::f32 rainFactor)
 irr::video::SColor Light::getLightSColor() const
 {
     return ambientColor;
+}
+
+irr::video::SColor Light::getDirectionalLightColor() const
+{
+    return directionalColor;
+}
+
+irr::core::vector3df Light::getSunDirection() const
+{
+    return sunDirection;
 }
 
 irr::u32 Light::getLightLevel() const

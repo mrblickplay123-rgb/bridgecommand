@@ -236,6 +236,8 @@
 		<Unit filename="StartupEventReceiver.hpp" />
 		<Unit filename="Terrain.cpp" />
 		<Unit filename="Terrain.hpp" />
+		<Unit filename="TerrainShader.cpp" />
+		<Unit filename="TerrainShader.hpp" />
 		<Unit filename="Tide.cpp" />
 		<Unit filename="Tide.hpp" />
 		<Unit filename="Utilities.cpp" />

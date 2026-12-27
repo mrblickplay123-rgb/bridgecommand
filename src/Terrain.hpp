@@ -22,12 +22,15 @@
 #include <string>
 #include <vector>
 
+class TerrainShader;
+
 class Terrain
 {
     public:
         Terrain();
         virtual ~Terrain();
-        void load(const std::string& worldPath, irr::scene::ISceneManager* smgr, irr::IrrlichtDevice* device, irr::u32 terrainResolutionLimit);
+        void load(const std::string& worldPath, irr::scene::ISceneManager* smgr, irr::IrrlichtDevice* device, irr::u32 terrainResolutionLimit, irr::u32 disableShaders = 0);
+        void updateShader(const irr::video::SColor& ambientColor, const irr::video::SColor& sunColor, const irr::core::vector3df& sunDirection, irr::f32 tideHeight);
         irr::f32 longToX(irr::f32 longitude) const;
         irr::f32 latToZ(irr::f32 latitude) const;
         irr::f32 xToLong(irr::f32 x) const;
@@ -46,6 +49,7 @@ class Terrain
         std::vector<std::vector<irr::f32>> limitSize(std::vector<std::vector<irr::f32>> inVector, irr::u32 maxSize);
 
         irr::IrrlichtDevice* dev;
+        TerrainShader* terrainShader;
 
         std::vector<irr::scene::ITerrainSceneNode*> terrains;
         irr::f32 primeTerrainLong;

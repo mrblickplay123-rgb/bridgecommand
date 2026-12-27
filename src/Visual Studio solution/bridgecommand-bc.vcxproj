@@ -224,6 +224,7 @@
     <ClCompile Include="..\Sound.cpp" />
     <ClCompile Include="..\StartupEventReceiver.cpp" />
     <ClCompile Include="..\Terrain.cpp" />
+    <ClCompile Include="..\TerrainShader.cpp" />
     <ClCompile Include="..\Tide.cpp" />
     <ClCompile Include="..\Utilities.cpp" />
     <ClCompile Include="..\ExitMessage.cpp" />
@@ -294,6 +295,7 @@
     <ClInclude Include="..\Sound.hpp" />
     <ClInclude Include="..\StartupEventReceiver.hpp" />
     <ClInclude Include="..\Terrain.hpp" />
+    <ClInclude Include="..\TerrainShader.hpp" />
     <ClInclude Include="..\Tide.hpp" />
     <ClInclude Include="..\Utilities.hpp" />
     <ClInclude Include="..\ExitMessage.hpp" />

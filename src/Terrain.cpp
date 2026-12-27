@@ -24,6 +24,7 @@
 #include "Utilities.hpp"
 
 #include "BCTerrainSceneNode.h"
+#include "TerrainShader.hpp"
 
 #include <iostream>
 #include <algorithm>
@@ -32,6 +33,7 @@
 //using namespace irr;
 
 Terrain::Terrain()
+    : dev(0), terrainShader(0)
 {
 
 }
@@ -44,12 +46,24 @@ Terrain::~Terrain()
     }
 }
 
-void Terrain::load(const std::string& worldPath, irr::scene::ISceneManager* smgr, irr::IrrlichtDevice* device, irr::u32 terrainResolutionLimit)
+void Terrain::load(const std::string& worldPath, irr::scene::ISceneManager* smgr, irr::IrrlichtDevice* device, irr::u32 terrainResolutionLimit, irr::u32 disableShaders)
 {
 
     dev = device;
     
     irr::video::IVideoDriver* driver = smgr->getVideoDriver();
+
+    // Create the optional terrain shader once. On failure (or when shaders
+    // are disabled / DirectX is used), the original material is kept.
+    if (!disableShaders && driver->getDriverType() == irr::video::EDT_OPENGL) {
+        TerrainShader* shader = new TerrainShader();
+        if (shader->create(device)) {
+            terrainShader = shader;
+            shader->drop(); // The Irrlicht material renderer keeps its own reference
+        } else {
+            shader->drop();
+        }
+    }
 
     //Get full path to the main Terrain.ini file
     std::string worldTerrainFile = worldPath;
@@ -159,6 +173,37 @@ void Terrain::load(const std::string& worldPath, irr::scene::ISceneManager* smgr
             textureMapPath = worldPath;
             textureMapPath.append("/");
             textureMapPath.append(textureMapName);
+        }
+
+        // Four optional detail maps, relative to the world folder. Missing keys
+        // use the bundled seamless meadow/earth variants.
+        const char* defaultDetailTextureNames[4] = {
+            "media/terrain_detail.png",
+            "media/terrain_detail_2.png",
+            "media/terrain_detail_3.png",
+            "media/terrain_detail_4.png"
+        };
+        const char* detailTextureKeys[4] = {
+            "DetailTexture", "DetailTexture2", "DetailTexture3", "DetailTexture4"
+        };
+        std::string detailTexturePaths[4] = {
+            defaultDetailTextureNames[0], defaultDetailTextureNames[1],
+            defaultDetailTextureNames[2], defaultDetailTextureNames[3]
+        };
+        if (!usingHdrFileOnly) {
+            for (irr::u32 detailIndex = 0; detailIndex < 4; ++detailIndex) {
+                const std::string detailName = IniFile::iniFileToString(
+                    worldTerrainFile, IniFile::enumerate1(detailTextureKeys[detailIndex], i));
+                if (!detailName.empty()) {
+                    const std::string candidate = worldPath + "/" + detailName;
+                    if (Utilities::pathExists(candidate)) {
+                        detailTexturePaths[detailIndex] = candidate;
+                    } else {
+                        std::cerr << "Could not find detail texture " << candidate
+                                  << ", using bundled terrain detail variant." << std::endl;
+                    }
+                }
+            }
         }
 
         //calculations just needed for terrain loading
@@ -312,12 +357,61 @@ void Terrain::load(const std::string& worldPath, irr::scene::ISceneManager* smgr
         terrain->setMaterialFlag(irr::video::EMF_TRILINEAR_FILTER, true);
         terrain->setMaterialFlag(irr::video::EMF_ANISOTROPIC_FILTER, true);
         terrain->setMaterialTexture(0, driver->getTexture(textureMapPath.c_str()));
+
+        irr::video::ITexture* detailTextures[4] = { 0, 0, 0, 0 };
+        if (terrainShader) {
+            for (irr::u32 detailIndex = 0; detailIndex < 4; ++detailIndex) {
+                std::vector<std::string> candidates;
+                candidates.push_back(detailTexturePaths[detailIndex]);
+                candidates.push_back(defaultDetailTextureNames[detailIndex]);
+                std::string windowsDefault = defaultDetailTextureNames[detailIndex];
+                std::replace(windowsDefault.begin(), windowsDefault.end(), '/', '\\');
+                candidates.push_back(windowsDefault);
+                candidates.push_back(std::string("../") + defaultDetailTextureNames[detailIndex]);
+                candidates.push_back(std::string("../../") + defaultDetailTextureNames[detailIndex]);
+
+                for (size_t c = 0; c < candidates.size() && !detailTextures[detailIndex]; ++c) {
+                    bool duplicate = false;
+                    for (size_t p = 0; p < c; ++p) {
+                        if (candidates[p] == candidates[c]) { duplicate = true; break; }
+                    }
+                    if (!duplicate) {
+                        detailTextures[detailIndex] = driver->getTexture(candidates[c].c_str());
+                    }
+                }
+            }
+
+            if (!detailTextures[0]) {
+                // Keep the shader active even if bundled detail assets are missing.
+                std::cerr << "Could not load terrain detail textures; using base texture fallback." << std::endl;
+                detailTextures[0] = driver->getTexture(textureMapPath.c_str());
+            }
+            for (irr::u32 detailIndex = 1; detailIndex < 4; ++detailIndex) {
+                if (!detailTextures[detailIndex]) {
+                    detailTextures[detailIndex] = detailTextures[0];
+                }
+            }
+        }
+
         for (irr::u32 mat = 0; mat < terrain->getMaterialCount(); mat++) {
             irr::video::SMaterial& m = terrain->getMaterial(mat);
             m.TextureLayer[0].AnisotropicFilter = 8;
             m.ColorMaterial = irr::video::ECM_DIFFUSE_AND_AMBIENT;
             m.SpecularColor = irr::video::SColor(255, 0, 0, 0);
             m.Shininess = 0.0f;
+
+            if (terrainShader && detailTextures[0]) {
+                for (irr::u32 detailIndex = 0; detailIndex < 4; ++detailIndex) {
+                    const irr::u32 layer = detailIndex + 1;
+                    m.setTexture(layer, detailTextures[detailIndex]);
+                    m.TextureLayer[layer].TextureWrapU = irr::video::ETC_REPEAT;
+                    m.TextureLayer[layer].TextureWrapV = irr::video::ETC_REPEAT;
+                    m.TextureLayer[layer].TrilinearFilter = true;
+                    m.TextureLayer[layer].AnisotropicFilter = 8;
+                }
+                m.FogEnable = true;
+                m.MaterialType = static_cast<irr::video::E_MATERIAL_TYPE>(terrainShader->getMaterialType());
+            }
         }
 
         if (i==1) {
@@ -354,6 +448,14 @@ void Terrain::load(const std::string& worldPath, irr::scene::ISceneManager* smgr
     }
 
 
+}
+
+void Terrain::updateShader(const irr::video::SColor& ambientColor, const irr::video::SColor& sunColor, const irr::core::vector3df& sunDirection, irr::f32 tideHeight)
+{
+    if (terrainShader) {
+        terrainShader->setLighting(ambientColor, sunColor, sunDirection);
+        terrainShader->setTideHeight(tideHeight);
+    }
 }
 
 std::vector<std::vector<irr::f32>> Terrain::heightMapImageToVector(irr::io::IReadFile* heightMapFile, bool usesRGBEncoding, bool normaliseSize, irr::scene::ISceneManager* smgr)

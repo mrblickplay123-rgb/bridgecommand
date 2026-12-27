@@ -39,7 +39,9 @@
         float z = gl_FragCoord.z / gl_FragCoord.w;
         float fogFactor = clamp((gl_Fog.end - z) / (gl_Fog.end - gl_Fog.start), 0.0, 1.0);
 
-        float distanceSmoothing = clamp(1.0 - z / 600.0, 0.0, 1.0);
+        // Keep wave normals and foam readable farther from the vessel.
+        // Fade smoothly across roughly 3 km instead of flattening after 600 m.
+        float distanceSmoothing = clamp(1.0 - z / 3000.0, 0.0, 1.0);
         vec3 N = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(Normal), 0.35 + 0.65 * distanceSmoothing));
         vec3 V = normalize(ViewDirection);
 

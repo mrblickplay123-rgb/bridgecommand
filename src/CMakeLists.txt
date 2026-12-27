@@ -162,6 +162,7 @@ set(BC_CORE_SOURCES
     Sound.cpp
     StartupEventReceiver.cpp
     Terrain.cpp
+    TerrainShader.cpp
     Tide.cpp
     VRInterface.cpp
     ExitMessage.cpp
