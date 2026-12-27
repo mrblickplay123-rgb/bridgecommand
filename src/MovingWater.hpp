@@ -94,6 +94,7 @@ namespace scene
         int reflectionMap;
         int idLightLevel;
         int idSeaState;
+        int idTime;
         bool firstRun;
         bool IsOpenGL;//Our constants set callback isn't limited to D3D9
 		irr::u32 disableShaders;
@@ -108,6 +109,7 @@ namespace scene
         //f32 addWave(const core::vector3df &source, f32 time) const;
 		f32 lightLevel;
 		f32 seaState;
+		f32 shaderTime;
 		f32 tileWidth;
 		//f32 scaleFactorVertical;
 		IMesh* mesh;

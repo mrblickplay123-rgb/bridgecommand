@@ -31,6 +31,62 @@ namespace irr
 namespace scene
 {
 
+namespace
+{
+	// Radius (in tiles) of the animated FFT water drawn around the vessel.
+	const int animatedWaterTileRadius = 20;
+	const irr::f32 flatSeaOuterHalfSize = 10000.0f;
+
+	// Build the flat sea ring that surrounds the animated water. Its inner edge
+	// matches the animated tile coverage exactly so the two surfaces never overlap.
+	IMesh* createFlatSeaRingMesh(irr::f32 innerHalfSize, irr::f32 outerHalfSize)
+	{
+		SMeshBuffer* buffer = new SMeshBuffer();
+
+		video::S3DVertex vtx;
+		vtx.Normal.set(0.0f, 1.0f, 0.0f);
+		vtx.Color.set(255, 255, 255, 255);
+		vtx.TCoords.set(0.0f, 0.0f);
+
+		const irr::f32 I = innerHalfSize;
+		const irr::f32 O = outerHalfSize;
+		const irr::f32 positions[16][2] = {
+			{-O, -O}, {-O,  O}, {-I,  I}, {-I, -I},
+			{-O, -O}, {-I, -I}, { I, -I}, { O, -O},
+			{-O,  O}, { O,  O}, { I,  I}, {-I,  I},
+			{ O, -O}, { I, -I}, { I,  I}, { O,  O}
+		};
+		for (int n = 0; n < 16; ++n)
+		{
+			vtx.Pos.set(positions[n][0], 0.0f, positions[n][1]);
+			buffer->Vertices.push_back(vtx);
+		}
+
+		const irr::u16 quadIndices[4][6] = {
+			{ 0,  1,  2,  0,  2,  3},
+			{ 4,  5,  6,  4,  6,  7},
+			{ 8,  9, 10,  8, 10, 11},
+			{12, 13, 14, 12, 14, 15}
+		};
+		for (int q = 0; q < 4; ++q)
+		{
+			for (int n = 0; n < 6; ++n)
+			{
+				buffer->Indices.push_back(quadIndices[q][n]);
+			}
+		}
+
+		buffer->recalculateBoundingBox();
+		buffer->setHardwareMappingHint(EHM_STATIC);
+
+		SMesh* result = new SMesh();
+		result->addMeshBuffer(buffer);
+		result->recalculateBoundingBox();
+		buffer->drop();
+		return result;
+	}
+}
+
 //! constructor
 MovingWaterSceneNode::MovingWaterSceneNode(ISceneNode* parent, ISceneManager* mgr, ISceneNode* ownShip, irr::s32 id, irr::u32 disableShaders, bool withReflection, irr::u32 segments,
 		const irr::core::vector3df& position, const irr::core::vector3df& rotation)
@@ -52,6 +108,7 @@ MovingWaterSceneNode::MovingWaterSceneNode(ISceneNode* parent, ISceneManager* mg
 
 	IsOpenGL = (driverType==irr::video::EDT_OPENGL);
     firstRun = true;
+    shaderTime = 0.0f;
 
 	//cubemapConstants* cns = new cubemapConstants(driverType==irr::video::EDT_OPENGL);
     //So far there are no materials ready to use a cubemap, so we provide our own.
@@ -104,9 +161,10 @@ MovingWaterSceneNode::MovingWaterSceneNode(ISceneNode* parent, ISceneManager* mg
                            irr::core::dimension2d<irr::f32>(tileWidth/(irr::f32)(segments),tileWidth/(irr::f32)(segments)));
 
 
-    flatMesh = mgr->getMesh("media/flatsea.x");
+    const irr::f32 flatSeaInnerHalfSize = (animatedWaterTileRadius + 0.5f) * tileWidth;
+    flatMesh = createFlatSeaRingMesh(flatSeaInnerHalfSize, flatSeaOuterHalfSize);
     if (!flatMesh) {
-        std::cerr << "Could not load flat sea mesh from media/flatsea.x" << std::endl;
+        std::cerr << "Could not create flat sea ring mesh" << std::endl;
         exit(EXIT_FAILURE);
     }
 
@@ -213,6 +271,12 @@ MovingWaterSceneNode::~MovingWaterSceneNode()
 		_reflectionMap = NULL;
 	}
 
+	if (flatMesh)
+	{
+		flatMesh->drop();
+		flatMesh = NULL;
+	}
+
 }
 
 //From OpenCV via http://stackoverflow.com/a/20723890
@@ -255,6 +319,7 @@ void MovingWaterSceneNode::OnSetConstants(video::IMaterialRendererServices* serv
 			}
 			idLightLevel = services->getPixelShaderConstantID("lightLevel");
 			idSeaState = services->getPixelShaderConstantID("seaState");
+			idTime = services->getPixelShaderConstantID("shaderTime");
 
 			if (IsOpenGL)
 			{
@@ -296,6 +361,7 @@ void MovingWaterSceneNode::OnSetConstants(video::IMaterialRendererServices* serv
 			}
 			services->setPixelShaderConstant(idLightLevel, &lightLevel, 1);
 			services->setPixelShaderConstant(idSeaState, &seaState, 1);
+			services->setPixelShaderConstant(idTime, &shaderTime, 1);
 		}
 		else
 		{
@@ -343,6 +409,7 @@ void MovingWaterSceneNode::OnAnimate(irr::u32 timeMs)
         lightLevel = (ambientLight.r + ambientLight.g + ambientLight.b) / 3.0; //Average
 
 		const irr::f32 time = timeMs / 1000.f;
+		shaderTime = time;
 
 		//Update the FFT Calculation
 		ocean->evaluateWavesFFT(time);
@@ -646,9 +713,7 @@ void MovingWaterSceneNode::render()
             const core::aabbox3df frustumBox = hasFrustum ? frustum->getBoundingBox() : core::aabbox3df();
             const irr::f32 halfTile = tileWidth * 0.5f;
 
-            // Expand the animated water coverage to 2 km from the vessel.
-            // Tiles are still frustum-culled before drawing to limit the cost.
-            const int animatedWaterTileRadius = 20;
+            // Tiles are frustum-culled before drawing to limit the cost.
             for (int j = -animatedWaterTileRadius; j<=animatedWaterTileRadius; j++) {
                 for (int k = -animatedWaterTileRadius; k<=animatedWaterTileRadius; k++) {
                     const irr::core::vector3df tilePos = basicPosition + irr::core::vector3df(j*tileWidth,0,k*tileWidth);

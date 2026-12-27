@@ -29,6 +29,7 @@
     varying vec3 reflectionMapTexCoord;
     varying vec3 Normal;
     varying vec3 ViewDirection;
+    varying vec3 WorldPosition;
     varying float WaveHeight;
 
     /*
@@ -125,6 +126,7 @@
        Normal = normalize((matViewInverse * vec4(viewNormal, 0.0)).xyz);
 
        vec4 viewPos = gl_ModelViewMatrix * gl_Vertex;
+       WorldPosition = (matViewInverse * viewPos).xyz;
        vec3 viewDirInView = normalize(-viewPos.xyz);
        ViewDirection = normalize((matViewInverse * vec4(viewDirInView, 0.0)).xyz);
 

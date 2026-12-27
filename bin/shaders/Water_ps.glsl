@@ -28,11 +28,32 @@
 
     uniform float lightLevel;
     uniform float seaState;
+    uniform float shaderTime;
 
     varying vec3 Normal;
     varying vec3 ViewDirection;
+    varying vec3 WorldPosition;
     varying vec3 reflectionMapTexCoord;
     varying float WaveHeight;
+
+    // Small-scale wind ripple slope used on the distant flat sea mesh, where
+    // there are no per-vertex FFT wave normals to provide Fresnel/specular detail.
+    vec2 proceduralRippleSlope(vec2 p, float t)
+    {
+        vec2 warp = 12.0 * vec2(sin(p.y * 0.013 + t * 0.45), cos(p.x * 0.017 - t * 0.40));
+        vec2 q = p + warp;
+
+        const vec2 d1 = vec2(0.78, 0.63);
+        const vec2 d2 = vec2(-0.62, 0.78);
+        const vec2 d3 = vec2(0.94, -0.34);
+        const vec2 d4 = vec2(-0.28, -0.96);
+
+        vec2 slope = d1 * cos(dot(q, d1) * 0.085 + t * 1.15) * 0.055;
+        slope += d2 * cos(dot(q, d2) * 0.160 - t * 1.50) * 0.035;
+        slope += d3 * cos(dot(q, d3) * 0.310 + t * 2.10) * 0.025;
+        slope += d4 * cos(dot(q, d4) * 0.630 - t * 2.90) * 0.020;
+        return slope;
+    }
 
     void main()
     {
@@ -43,7 +64,17 @@
         // Keep wave normals and foam readable farther from the vessel.
         // Fade smoothly across roughly 3 km instead of flattening after 600 m.
         float distanceSmoothing = clamp(1.0 - z / 3000.0, 0.0, 1.0);
-        vec3 N = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(Normal), 0.35 + 0.65 * distanceSmoothing));
+        // Fade the FFT vertex normals out before the animated tiles end (2050 m),
+        // so the flat far-sea ring and the animated tiles meet without a seam.
+        float waveNormalFade = 1.0 - smoothstep(1200.0, 2000.0, z);
+        vec3 N = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(Normal), (0.35 + 0.65 * distanceSmoothing) * waveNormalFade));
+
+        // Add procedural wind ripples to distant water so the flat far-sea mesh
+        // gets the same lit/Fresnel/specular look as the animated near water.
+        float farRippleWeight = smoothstep(250.0, 900.0, z);
+        vec2 rippleSlope = proceduralRippleSlope(WorldPosition.xz, shaderTime) * farRippleWeight;
+        N = normalize(N + vec3(-rippleSlope.x, 0.0, -rippleSlope.y));
+
         vec3 V = normalize(ViewDirection);
 
         // Schlick Fresnel approximation (sea water F0 ~ 0.02)
